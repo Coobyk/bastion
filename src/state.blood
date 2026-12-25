@@ -4,6 +4,7 @@ namespace bastion
 @derive(Copy, Eq) pub enum Overlay { None, AddHost, GenerateKey, ConfirmDelete, ShowPublicKey }
 
 pub enum Msg {
+    Boot
     SetTab(Tab)
     Refresh
     SelectHost(str)
@@ -47,6 +48,10 @@ pub struct App {
     pub status: str
     pub status_error: bool
     pub overlay: Overlay
+    pub booted: bool
+    pub hosts_loaded: bool
+    pub keys_loaded: bool
+    pub doctor_loaded: bool
     pub f_label: str
     pub f_hostname: str
     pub f_user: str
@@ -72,9 +77,13 @@ pub fn new_app() -> App {
         sort: "smart"
         bast_bin: ""
         bast_version: ""
-        status: "Starting…"
+        status: "Loading hosts…"
         status_error: false
         overlay: .None
+        booted: false
+        hosts_loaded: false
+        keys_loaded: false
+        doctor_loaded: false
         f_label: ""
         f_hostname: ""
         f_user: ""
@@ -156,6 +165,7 @@ fn set_ok(mut s: App, text: str) {
 pub fn refresh_hosts(mut s: App) needs { std.sys.Process } {
     if s.bast_bin.len() == 0u64 { return }
     let r = bast.hosts_list(s.bast_bin.clone(), s.sort.clone())
+    s.hosts_loaded = true
     if r.ok {
         s.hosts = model.parse_hosts(r.stdout.clone())
         ensure_selection(mut s)
@@ -167,6 +177,7 @@ pub fn refresh_hosts(mut s: App) needs { std.sys.Process } {
 pub fn refresh_keys(mut s: App) needs { std.sys.Process } {
     if s.bast_bin.len() == 0u64 { return }
     let r = bast.keys_list(s.bast_bin.clone())
+    s.keys_loaded = true
     if r.ok {
         s.keys = model.parse_keys(r.stdout.clone())
         ensure_key_selection(mut s)
@@ -178,6 +189,7 @@ pub fn refresh_keys(mut s: App) needs { std.sys.Process } {
 pub fn refresh_doctor(mut s: App) needs { std.sys.Process } {
     if s.bast_bin.len() == 0u64 { return }
     let r = bast.doctor(s.bast_bin.clone(), false)
+    s.doctor_loaded = true
     if r.ok {
         s.doctor = model.parse_doctor(r.stdout.clone())
     } else {
@@ -185,7 +197,8 @@ pub fn refresh_doctor(mut s: App) needs { std.sys.Process } {
     }
 }
 
-pub fn load_all(mut s: App) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+pub fn boot(mut s: App) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    s.booted = true
     s.bast_bin = bast.find_bin()
     if s.bast_bin.len() == 0u64 {
         s.bast_version = ""
@@ -197,12 +210,10 @@ pub fn load_all(mut s: App) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
     }
     s.bast_version = bast.version(s.bast_bin.clone())
     refresh_hosts(mut s)
-    refresh_keys(mut s)
-    refresh_doctor(mut s)
-    if s.hosts.len() == 0u64 && s.keys.len() == 0u64 {
+    if s.hosts.len() == 0u64 {
         set_ok(mut s, "Connected to ${s.bast_version} — no hosts configured yet")
     } else {
-        set_ok(mut s, "Loaded ${s.hosts.len()} hosts · ${s.keys.len()} keys")
+        set_ok(mut s, "Loaded ${s.hosts.len()} hosts")
     }
 }
 
@@ -231,23 +242,42 @@ pub fn yes_no(v: bool) -> str {
 pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
     let _ = cmds
     match move msg {
+        .Boot => { boot(mut s) }
         .SetTab(t) => {
             s.tab = t
             if s.tab is .Keys {
-                refresh_keys(mut s)
+                if !s.keys_loaded { refresh_keys(mut s) }
             } else if s.tab is .Doctor {
-                refresh_doctor(mut s)
-            } else {
+                if !s.doctor_loaded { refresh_doctor(mut s) }
+            } else if !s.hosts_loaded {
                 refresh_hosts(mut s)
             }
         }
         .Refresh => {
-            load_all(mut s)
-            set_ok(mut s, "Refreshed ${s.hosts.len()} hosts · ${s.keys.len()} keys")
+            if s.tab is .Keys {
+                refresh_keys(mut s)
+                set_ok(mut s, "Refreshed ${s.keys.len()} keys")
+            } else if s.tab is .Doctor {
+                refresh_doctor(mut s)
+                set_ok(mut s, "Refreshed doctor")
+            } else {
+                refresh_hosts(mut s)
+                set_ok(mut s, "Refreshed ${s.hosts.len()} hosts")
+            }
         }
         .SelectHost(alias) => { s.sel = alias.clone() }
         .SelectKey(name) => { s.sel_key = name.clone() }
-        .SetQuery(q) => { s.query = q.clone() }
+        .SetQuery(q) => {
+            s.query = q.clone()
+            let rows = visible_hosts(s)
+            if rows.len() > 0u64 {
+                let found = false
+                for h in rows {
+                    if h.alias == s.sel { found = true }
+                }
+                if !found { s.sel = rows[0u64].alias.clone() }
+            }
+        }
         .CycleSort => {
             s.sort = next_sort(s.sort.clone())
             refresh_hosts(mut s)
@@ -258,7 +288,9 @@ pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
                 let target = !h.favorite
                 let r = bast.host_favorite(s.bast_bin.clone(), h.alias.clone(), target)
                 if r.ok {
-                    refresh_hosts(mut s)
+                    for i in 0..s.hosts.len() {
+                        if s.hosts[i].alias == h.alias { s.hosts[i].favorite = target }
+                    }
                     set_ok(mut s, if target { "Favorited ${h.alias}" } else { "Unfavorited ${h.alias}" })
                 } else {
                     set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Could not update favorite".clone() })
@@ -319,7 +351,12 @@ pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
             if alias.len() > 0u64 {
                 let r = bast.host_delete(s.bast_bin.clone(), alias.clone())
                 if r.ok {
-                    refresh_hosts(mut s)
+                    let kept: Vec<model.Host> = []
+                    for h in s.hosts {
+                        if h.alias != alias { kept.push(h.clone()) }
+                    }
+                    s.hosts = kept
+                    ensure_selection(mut s)
                     set_ok(mut s, "Deleted host ${alias}")
                 } else {
                     set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to delete host".clone() })

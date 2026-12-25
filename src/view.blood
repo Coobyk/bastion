@@ -5,7 +5,7 @@ fn action_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, ki
     let ink = if kind == 1u8 { p.on_accent } else if kind == 2u8 { p.danger } else { p.text }
     let hover = if kind == 1u8 { ui.Color.mix_srgb(p.accent, ui.Color.srgb(255u8, 255u8, 255u8, 1.0), 0.12) } else if kind == 2u8 { ui.Color.mix_srgb(p.danger_soft, p.danger, 0.18) } else { p.border }
     let border = if kind == 0u8 { p.border } else { bg }
-    let st = v.style(ui.Style { bg: .Some(bg), hover_bg: .Some(hover), radius: 6.0, pad: ui.Insets.xy(11.0, 5.0), border_w: 1.0, border: .Some(border), animate: true })
+    let st = v.style(ui.Style { bg: .Some(bg), hover_bg: .Some(hover), radius: 0.0, pad: ui.Insets.xy(11.0, 5.0), border_w: 1.0, border: .Some(border), animate: true })
     let tx = v.style(ui.Style { color: .Some(ink), font: ui.Font.sized(12.5, ui.FACE_MEDIUM) })
     v.row(key, ui.Box { style: st, h: .Fixed(30.0), align: .Center }, |mut v| {
         v.on_click(move msg)
@@ -15,7 +15,7 @@ fn action_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, ki
 
 fn tab_button(mut v: ui.View<Msg>, key: str, label: str, count: u64, p: theme.Palette, active: bool, move msg: Msg) {
     let bg = if active { p.accent_soft } else { ui.Color.clear() }
-    let st = v.style(ui.Style { bg: .Some(bg), hover_bg: .Some(if active { p.accent_soft } else { p.hover }), radius: 6.0, pad: ui.Insets.xy(12.0, 6.0), animate: true })
+    let st = v.style(ui.Style { bg: .Some(bg), hover_bg: .Some(if active { p.accent_soft } else { p.hover }), radius: 0.0, pad: ui.Insets.xy(12.0, 6.0), animate: true })
     let ink = if active { p.accent } else { p.muted }
     let lbl = v.style(ui.Style { color: .Some(ink), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
     let cnt = v.style(ui.Style { color: .Some(ink), font: ui.Font.sized(11.0, ui.FACE_REGULAR) })
@@ -58,7 +58,7 @@ fn severity_color(sev: str, p: theme.Palette) -> ui.Color {
 }
 
 fn severity_chip(mut v: ui.View<Msg>, key: str, label: str, n: u64, color: ui.Color, p: theme.Palette) {
-    let st = v.style(ui.Style { bg: .Some(p.panel), radius: 12.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(10.0, 4.0) })
+    let st = v.style(ui.Style { bg: .Some(p.panel), radius: 0.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(10.0, 4.0) })
     let tx = v.style(ui.Style { color: .Some(color), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
     v.row(key, ui.Box { style: st, h: .Fixed(24.0), align: .Center, gap: 6.0 }, |mut v| {
         v.text("l", label, tx)
@@ -68,7 +68,7 @@ fn severity_chip(mut v: ui.View<Msg>, key: str, label: str, n: u64, color: ui.Co
 
 fn draw_topbar(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
     let st = v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(16.0, 0.0) })
-    let logo = v.style(ui.Style { bg: .Some(p.accent), radius: 7.0 })
+    let logo = v.style(ui.Style { bg: .Some(p.accent), radius: 0.0 })
     let logo_tx = v.style(ui.Style { color: .Some(p.on_accent), font: ui.Font.sized(14.0, ui.FACE_BOLD) })
     let title = v.style(ui.Style { color: .Some(p.text), font: ui.Font.sized(16.0, ui.FACE_BOLD) })
     let sub = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
@@ -105,7 +105,7 @@ fn draw_hosts(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
     let rows = visible_hosts(s)
     let pane = v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.border) })
     let detail = v.style(ui.Style { bg: .Some(p.surface) })
-    let field_st = v.style(ui.Style { bg: .Some(p.surface), radius: 6.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(8.0, 4.0) })
+    let field_st = v.style(ui.Style { bg: .Some(p.surface), radius: 0.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(8.0, 4.0) })
     let fspec = ui.FieldSpec { style: field_st, font: .Some(ui.Font.sized(13.0, ui.FACE_REGULAR)) }
     let empty_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
     v.row("hosts-view", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
@@ -123,7 +123,7 @@ fn draw_hosts(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
                 for i in 0..rows.len() {
                     let h = rows[i].clone()
                     let selected = h.alias == s.sel
-                    let row_st = v.style(ui.Style { bg: .Some(if selected { p.accent_soft } else { p.panel }), hover_bg: .Some(if selected { p.accent_soft } else { p.hover }), radius: 6.0, pad: ui.Insets.xy(10.0, 8.0), animate: true })
+                    let row_st = v.style(ui.Style { bg: .Some(if selected { p.accent_soft } else { p.panel }), hover_bg: .Some(if selected { p.accent_soft } else { p.hover }), radius: 0.0, pad: ui.Insets.xy(10.0, 8.0), animate: true })
                     let lbl_st = v.style(ui.Style { color: .Some(if selected { p.accent } else { p.text }), font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD) })
                     let sub_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
                     let star_st = v.style(ui.Style { color: .Some(if h.favorite { p.warn } else { p.muted }), font: ui.Font.sized(14.0, ui.FACE_REGULAR) })
@@ -205,7 +205,7 @@ fn draw_keys(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
                 for i in 0..s.keys.len() {
                     let k = s.keys[i].clone()
                     let selected = k.name == s.sel_key
-                    let row_st = v.style(ui.Style { bg: .Some(if selected { p.accent_soft } else { p.panel }), hover_bg: .Some(if selected { p.accent_soft } else { p.hover }), radius: 6.0, pad: ui.Insets.xy(10.0, 8.0), animate: true })
+                    let row_st = v.style(ui.Style { bg: .Some(if selected { p.accent_soft } else { p.panel }), hover_bg: .Some(if selected { p.accent_soft } else { p.hover }), radius: 0.0, pad: ui.Insets.xy(10.0, 8.0), animate: true })
                     let lbl_st = v.style(ui.Style { color: .Some(if selected { p.accent } else { p.text }), font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD) })
                     let sub_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(11.0, ui.FACE_REGULAR) })
                     v.row_ix(i, ui.Box { style: row_st, gap: 8.0, h: .Hug, align: .Center }, |mut v| {
@@ -276,8 +276,8 @@ fn draw_doctor(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
             for i in 0..s.doctor.findings.len() {
                 let f = s.doctor.findings[i].clone()
                 let sev = severity_color(f.severity.clone(), p)
-                let card_st = v.style(ui.Style { bg: .Some(p.panel), radius: 8.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.all(12.0) })
-                let badge_st = v.style(ui.Style { bg: .Some(p.surface), radius: 4.0, border_w: 1.0, border: .Some(sev), pad: ui.Insets.xy(7.0, 2.0) })
+                let card_st = v.style(ui.Style { bg: .Some(p.panel), radius: 0.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.all(12.0) })
+                let badge_st = v.style(ui.Style { bg: .Some(p.surface), radius: 0.0, border_w: 1.0, border: .Some(sev), pad: ui.Insets.xy(7.0, 2.0) })
                 let badge_tx = v.style(ui.Style { color: .Some(sev), font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD) })
                 let title_st = v.style(ui.Style { color: .Some(p.text), font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD) })
                 let body_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
@@ -311,10 +311,10 @@ fn draw_doctor(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
 
 fn draw_overlay(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
     let scrim = v.style(ui.Style { bg: .Some(p.scrim) })
-    let card = v.style(ui.Style { bg: .Some(p.surface), radius: 12.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.all(20.0), fade_enter: true, animate: true })
+    let card = v.style(ui.Style { bg: .Some(p.surface), radius: 0.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.all(20.0), fade_enter: true, animate: true })
     let title_st = v.style(ui.Style { color: .Some(p.text), font: ui.Font.sized(19.0, ui.FACE_BOLD) })
     let hint_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
-    let field_st = v.style(ui.Style { bg: .Some(p.panel), radius: 6.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(8.0, 4.0) })
+    let field_st = v.style(ui.Style { bg: .Some(p.panel), radius: 0.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(8.0, 4.0) })
     let fspec = ui.FieldSpec { style: field_st, font: .Some(ui.Font.sized(13.0, ui.FACE_REGULAR)) }
     let mono_st = v.style(ui.Style { color: .Some(p.text), font: ui.Font.sized(12.0, ui.FACE_MONO) })
     v.col("overlay", ui.Box { h: .Fill, w: .Fill, align: .Center, justify: .Center, pad: ui.Insets.all(28.0), style: scrim }, |mut v| {
@@ -374,7 +374,7 @@ fn draw_overlay(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
         } else if s.overlay is .ShowPublicKey {
             v.col("pub-card", ui.Box { w: .Fixed(560.0), style: card, gap: 10.0 }, |mut v| {
                 v.text("title", "Public key — ${s.sel_key}", title_st)
-                v.scroll("pub-scroll", ui.Box { h: .Fixed(140.0), w: .Fill, gap: 4.0, pad: ui.Insets.all(10.0), style: v.style(ui.Style { bg: .Some(p.panel), radius: 6.0, border_w: 1.0, border: .Some(p.border) }) }, |mut v| {
+                v.scroll("pub-scroll", ui.Box { h: .Fixed(140.0), w: .Fill, gap: 4.0, pad: ui.Insets.all(10.0), style: v.style(ui.Style { bg: .Some(p.panel), radius: 0.0, border_w: 1.0, border: .Some(p.border) }) }, |mut v| {
                     v.text("key", s.pubkey.clone(), mono_st)
                 })
                 v.row("pub-actions", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
