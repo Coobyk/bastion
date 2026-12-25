@@ -32,6 +32,7 @@ jobs:
         run: |
           chmod +x tools/bloodcc
           blood --version
+          blood pkg fetch
           blood check
           blood test
 
@@ -69,6 +70,7 @@ jobs:
         run: |
           chmod +x tools/bloodcc
           blood --version
+          blood pkg fetch
           blood check
           blood test
 
@@ -120,6 +122,7 @@ jobs:
           BLOOD_CC: ${{ github.workspace }}\tools\bloodcc.cmd
         run: |
           blood --version
+          blood pkg fetch
           blood check
           blood test
 
