@@ -13,7 +13,7 @@
     </StandardDirectory>
     <ComponentGroup Id="MainFiles" Directory="INSTALLFOLDER">
       <Component Id="BastionExe" Guid="cafe5d81-5ee2-43e2-8366-2ceb1fcb2c42">
-        <File Id="BastionExeFile" Source="..\..\dist\bastion.exe" KeyPath="yes" />
+        <File Id="BastionExeFile" Source="dist\bastion.exe" KeyPath="yes" />
       </Component>
     </ComponentGroup>
   </Fragment>
