@@ -1,5 +1,64 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# bastion
+# Bastion
+
+A desktop GUI for [bast.sh](https://bast.sh) — the native SSH host picker and
+key manager — written in [Blood](https://blood-lang.org).
+
+Bastion wraps the `bast` CLI (`bast hosts list --json`, `bast keys list --json`,
+`bast doctor --json`) and gives it a window: browse and search hosts, inspect
+connection details, favorite/connect/delete hosts, add new ones, manage SSH
+keys, and run the doctor — all while OpenSSH stays the source of truth.
+
+## Features
+
+- **Hosts** — search, sort (Smart / Label / Recent / Group), browse every host
+  from `~/.ssh/config`, see the full detail panel (hostname, user, port, auth,
+  identity files, proxy jump, group, tags, environment, notes, source,
+  known-host state, connection count).
+- **Host actions** — Connect (opens `bast connect <alias>` in your terminal
+  emulator), Favorite / Unfavorite, Delete (with confirmation), Add host
+  (label, hostname, user, port, group, tags, notes).
+- **Keys** — list keys with algorithm, fingerprint, comment, paths, managed and
+  ssh-agent status, and the hosts that reference them. Generate an ed25519 or
+  RSA keypair, or view any key's public half.
+- **Doctor** — run `bast doctor`, see findings by severity, and apply fixes.
+- **No hidden state** — every view refreshes from the `bast` CLI; if the CLI is
+  missing, Bastion says so instead of failing silently.
+
+## Requirements
+
+- [Blood](https://github.com/anomalyco/blood) 0.0.23 (`blood --version`)
+- Clang 16+ (Blood's C backend)
+- The [bast.sh CLI](https://bast.sh/cli) installed and on `PATH`
+  (`curl -fsSL https://bast.sh/install | sh`, Homebrew, Linux packages, or WinGet)
+- OpenSSH (`ssh`, `ssh-keygen`, `ssh-add`)
+
+If `bast` lives somewhere unusual, set `BASTION_BAST=/path/to/bast`.
+
+## Build and run
+
+```sh
+export PATH="$HOME/.blood/bin:$PATH"
+export BLOOD_CC="$PWD/tools/bloodcc"   # drops -fno-gnu-inline-asm for pkg/ui
+blood check
+blood test
+blood build -o bastion
+./bastion
+```
+
+`tools/bloodcc` is the small Clang wrapper needed because `pkg/ui`'s Linux C
+sources use GNU inline assembly (`_deplibs` sections), which the compiler
+driver disables by default. Override the compiler with `BLOOD_CLANG` if needed.
+
+## Layout
+
+- `src/main.blood` — window bootstrap (`ui.app.Runner`)
+- `src/state.blood` — app state, messages, update logic
+- `src/view.blood` — the whole UI (hosts, keys, doctor, modals)
+- `src/bast.blood` — the `bast` CLI wrapper
+- `src/model.blood` — JSON parsing for hosts, keys, and doctor output
+- `src/theme.blood` — palette (bast.sh midnight + lavender)
+- `src/model_tests.blood`, `src/ui_tests.blood` — parser and headless render tests
 
 Created in [T3 Code](https://t3.codes).

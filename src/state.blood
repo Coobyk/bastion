@@ -1,0 +1,377 @@
+namespace bastion
+
+@derive(Copy, Eq) pub enum Tab { Hosts, Keys, Doctor }
+@derive(Copy, Eq) pub enum Overlay { None, AddHost, GenerateKey, ConfirmDelete, ShowPublicKey }
+
+pub enum Msg {
+    SetTab(Tab)
+    Refresh
+    SelectHost(str)
+    SelectKey(str)
+    SetQuery(str)
+    CycleSort
+    ToggleFavorite
+    Connect
+    OpenAddHost
+    AddHostLabel(str)
+    AddHostHostname(str)
+    AddHostUser(str)
+    AddHostPort(str)
+    AddHostGroup(str)
+    AddHostTags(str)
+    AddHostNotes(str)
+    SubmitAddHost
+    OpenDeleteHost
+    ConfirmDeleteHost
+    OpenGenerateKey
+    GenName(str)
+    GenAlgo(u8)
+    GenNoPassphrase(bool)
+    SubmitGenerateKey
+    ShowPublicKey
+    RunDoctorFix
+    CloseOverlay
+}
+
+pub struct App {
+    pub tab: Tab
+    pub hosts: Vec<model.Host>
+    pub sel: str
+    pub keys: Vec<model.Key>
+    pub sel_key: str
+    pub doctor: model.Doctor
+    pub query: str
+    pub sort: str
+    pub bast_bin: str
+    pub bast_version: str
+    pub status: str
+    pub status_error: bool
+    pub overlay: Overlay
+    pub f_label: str
+    pub f_hostname: str
+    pub f_user: str
+    pub f_port: str
+    pub f_group: str
+    pub f_tags: str
+    pub f_notes: str
+    pub k_name: str
+    pub k_algo: u8
+    pub k_no_pass: bool
+    pub pubkey: str
+}
+
+pub fn new_app() -> App {
+    App {
+        tab: .Hosts
+        hosts: []
+        sel: ""
+        keys: []
+        sel_key: ""
+        doctor: model.empty_doctor()
+        query: ""
+        sort: "smart"
+        bast_bin: ""
+        bast_version: ""
+        status: "Starting…"
+        status_error: false
+        overlay: .None
+        f_label: ""
+        f_hostname: ""
+        f_user: ""
+        f_port: ""
+        f_group: ""
+        f_tags: ""
+        f_notes: ""
+        k_name: ""
+        k_algo: 0u8
+        k_no_pass: true
+        pubkey: ""
+    }
+}
+
+pub fn find_host(s: App, alias: str) -> Option<model.Host> {
+    for h in s.hosts {
+        if h.alias == alias { return .Some(h.clone()) }
+    }
+    .None
+}
+
+pub fn find_key(s: App, name: str) -> Option<model.Key> {
+    for k in s.keys {
+        if k.name == name { return .Some(k.clone()) }
+    }
+    .None
+}
+
+fn host_matches(h: model.Host, q: str) -> bool {
+    if q.len() == 0u64 { return true }
+    let needle = std.text.lower(q.clone())
+    let hay = std.text.lower("${h.alias} ${h.label} ${h.hostname} ${h.user} ${h.group} ${model.join_tags(h.tags.clone())} ${h.notes} ${h.environment}")
+    std.text.contains(hay, needle)
+}
+
+pub fn visible_hosts(s: App) -> Vec<model.Host> {
+    let out: Vec<model.Host> = []
+    for h in s.hosts {
+        if host_matches(h.clone(), s.query.clone()) { out.push(h.clone()) }
+    }
+    out
+}
+
+fn alias_for_label(s: App, label: str) -> str {
+    for h in s.hosts {
+        if h.label == label { return h.alias.clone() }
+    }
+    "".clone()
+}
+
+fn ensure_selection(mut s: App) {
+    if s.hosts.len() == 0u64 {
+        s.sel = ""
+        return
+    }
+    if s.sel.len() > 0u64 && find_host(s, s.sel.clone()) is .Some(_) { return }
+    s.sel = s.hosts[0u64].alias.clone()
+}
+
+fn ensure_key_selection(mut s: App) {
+    if s.keys.len() == 0u64 {
+        s.sel_key = ""
+        return
+    }
+    if s.sel_key.len() > 0u64 && find_key(s, s.sel_key.clone()) is .Some(_) { return }
+    s.sel_key = s.keys[0u64].name.clone()
+}
+
+fn set_error(mut s: App, text: str) {
+    s.status = text.clone()
+    s.status_error = true
+}
+
+fn set_ok(mut s: App, text: str) {
+    s.status = text.clone()
+    s.status_error = false
+}
+
+pub fn refresh_hosts(mut s: App) needs { std.sys.Process } {
+    if s.bast_bin.len() == 0u64 { return }
+    let r = bast.hosts_list(s.bast_bin.clone(), s.sort.clone())
+    if r.ok {
+        s.hosts = model.parse_hosts(r.stdout.clone())
+        ensure_selection(mut s)
+    } else {
+        set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to list hosts".clone() })
+    }
+}
+
+pub fn refresh_keys(mut s: App) needs { std.sys.Process } {
+    if s.bast_bin.len() == 0u64 { return }
+    let r = bast.keys_list(s.bast_bin.clone())
+    if r.ok {
+        s.keys = model.parse_keys(r.stdout.clone())
+        ensure_key_selection(mut s)
+    } else {
+        set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to list keys".clone() })
+    }
+}
+
+pub fn refresh_doctor(mut s: App) needs { std.sys.Process } {
+    if s.bast_bin.len() == 0u64 { return }
+    let r = bast.doctor(s.bast_bin.clone(), false)
+    if r.ok {
+        s.doctor = model.parse_doctor(r.stdout.clone())
+    } else {
+        s.doctor = model.empty_doctor()
+    }
+}
+
+pub fn load_all(mut s: App) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    s.bast_bin = bast.find_bin()
+    if s.bast_bin.len() == 0u64 {
+        s.bast_version = ""
+        s.hosts = []
+        s.keys = []
+        s.doctor = model.empty_doctor()
+        set_error(mut s, "bast CLI not found — install it from https://bast.sh or set BASTION_BAST")
+        return
+    }
+    s.bast_version = bast.version(s.bast_bin.clone())
+    refresh_hosts(mut s)
+    refresh_keys(mut s)
+    refresh_doctor(mut s)
+    if s.hosts.len() == 0u64 && s.keys.len() == 0u64 {
+        set_ok(mut s, "Connected to ${s.bast_version} — no hosts configured yet")
+    } else {
+        set_ok(mut s, "Loaded ${s.hosts.len()} hosts · ${s.keys.len()} keys")
+    }
+}
+
+fn next_sort(sort: str) -> str {
+    if sort == "smart" { return "label".clone() }
+    if sort == "label" { return "recent".clone() }
+    if sort == "recent" { return "group".clone() }
+    "smart".clone()
+}
+
+pub fn sort_label(sort: str) -> str {
+    if sort == "label" { return "Label".clone() }
+    if sort == "recent" { return "Recent".clone() }
+    if sort == "group" { return "Group".clone() }
+    "Smart".clone()
+}
+
+pub fn display_label(h: model.Host) -> str {
+    if h.label.len() > 0u64 { h.label.clone() } else { h.alias.clone() }
+}
+
+pub fn yes_no(v: bool) -> str {
+    if v { "Yes".clone() } else { "No".clone() }
+}
+
+pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let _ = cmds
+    match move msg {
+        .SetTab(t) => {
+            s.tab = t
+            if s.tab is .Keys {
+                refresh_keys(mut s)
+            } else if s.tab is .Doctor {
+                refresh_doctor(mut s)
+            } else {
+                refresh_hosts(mut s)
+            }
+        }
+        .Refresh => {
+            load_all(mut s)
+            set_ok(mut s, "Refreshed ${s.hosts.len()} hosts · ${s.keys.len()} keys")
+        }
+        .SelectHost(alias) => { s.sel = alias.clone() }
+        .SelectKey(name) => { s.sel_key = name.clone() }
+        .SetQuery(q) => { s.query = q.clone() }
+        .CycleSort => {
+            s.sort = next_sort(s.sort.clone())
+            refresh_hosts(mut s)
+            set_ok(mut s, "Sorted by ${sort_label(s.sort.clone())}")
+        }
+        .ToggleFavorite => {
+            if find_host(s, s.sel.clone()) is .Some(h) {
+                let target = !h.favorite
+                let r = bast.host_favorite(s.bast_bin.clone(), h.alias.clone(), target)
+                if r.ok {
+                    refresh_hosts(mut s)
+                    set_ok(mut s, if target { "Favorited ${h.alias}" } else { "Unfavorited ${h.alias}" })
+                } else {
+                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Could not update favorite".clone() })
+                }
+            }
+        }
+        .Connect => {
+            if find_host(s, s.sel.clone()) is .Some(h) {
+                let r = bast.launch_connect(s.bast_bin.clone(), h.alias.clone())
+                if r.ok {
+                    set_ok(mut s, "Opened ${r.stdout} for ${h.alias}")
+                } else {
+                    set_error(mut s, r.stderr.clone())
+                }
+            }
+        }
+        .OpenAddHost => {
+            s.f_label = ""
+            s.f_hostname = ""
+            s.f_user = ""
+            s.f_port = ""
+            s.f_group = ""
+            s.f_tags = ""
+            s.f_notes = ""
+            s.overlay = .AddHost
+        }
+        .AddHostLabel(x) => { s.f_label = x.clone() }
+        .AddHostHostname(x) => { s.f_hostname = x.clone() }
+        .AddHostUser(x) => { s.f_user = x.clone() }
+        .AddHostPort(x) => { s.f_port = x.clone() }
+        .AddHostGroup(x) => { s.f_group = x.clone() }
+        .AddHostTags(x) => { s.f_tags = x.clone() }
+        .AddHostNotes(x) => { s.f_notes = x.clone() }
+        .SubmitAddHost => {
+            let label = s.f_label.trim().clone()
+            let hostname = s.f_hostname.trim().clone()
+            if label.len() == 0u64 || hostname.len() == 0u64 {
+                set_error(mut s, "Label and hostname are required")
+            } else {
+                let r = bast.host_add(s.bast_bin.clone(), label.clone(), hostname.clone(), s.f_user.trim().clone(), s.f_port.trim().clone(), s.f_group.trim().clone(), s.f_tags.trim().clone(), s.f_notes.trim().clone())
+                s.overlay = .None
+                if r.ok {
+                    refresh_hosts(mut s)
+                    let alias = alias_for_label(s, label.clone())
+                    if alias.len() > 0u64 { s.sel = alias }
+                    set_ok(mut s, "Added host ${label}")
+                } else {
+                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to add host".clone() })
+                }
+            }
+        }
+        .OpenDeleteHost => {
+            if s.sel.len() > 0u64 { s.overlay = .ConfirmDelete }
+        }
+        .ConfirmDeleteHost => {
+            let alias = s.sel.clone()
+            s.overlay = .None
+            if alias.len() > 0u64 {
+                let r = bast.host_delete(s.bast_bin.clone(), alias.clone())
+                if r.ok {
+                    refresh_hosts(mut s)
+                    set_ok(mut s, "Deleted host ${alias}")
+                } else {
+                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to delete host".clone() })
+                }
+            }
+        }
+        .OpenGenerateKey => {
+            s.k_name = ""
+            s.k_algo = 0u8
+            s.k_no_pass = true
+            s.overlay = .GenerateKey
+        }
+        .GenName(x) => { s.k_name = x.clone() }
+        .GenAlgo(a) => { s.k_algo = a }
+        .GenNoPassphrase(b) => { s.k_no_pass = b }
+        .SubmitGenerateKey => {
+            let name = s.k_name.trim().clone()
+            if name.len() == 0u64 {
+                set_error(mut s, "Key name is required")
+            } else {
+                let algo = if s.k_algo == 1u8 { "rsa".clone() } else { "ed25519".clone() }
+                let r = bast.key_generate(s.bast_bin.clone(), name.clone(), algo, s.k_no_pass)
+                s.overlay = .None
+                if r.ok {
+                    refresh_keys(mut s)
+                    s.sel_key = name.clone()
+                    set_ok(mut s, "Generated key ${name}")
+                } else {
+                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to generate key".clone() })
+                }
+            }
+        }
+        .ShowPublicKey => {
+            if s.sel_key.len() > 0u64 {
+                let r = bast.key_public(s.bast_bin.clone(), s.sel_key.clone())
+                if r.ok {
+                    s.pubkey = r.stdout.clone()
+                    s.overlay = .ShowPublicKey
+                } else {
+                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to read public key".clone() })
+                }
+            }
+        }
+        .RunDoctorFix => {
+            let r = bast.doctor(s.bast_bin.clone(), true)
+            refresh_doctor(mut s)
+            if r.ok {
+                set_ok(mut s, "Applied doctor fixes")
+            } else {
+                set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Doctor fix failed".clone() })
+            }
+        }
+        .CloseOverlay => { s.overlay = .None }
+    }
+}

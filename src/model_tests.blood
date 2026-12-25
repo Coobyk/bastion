@@ -1,0 +1,62 @@
+namespace bastion.model_tests
+
+const HOSTS_JSON: str = r#"{"data":[{"alias":"prod","label":"Production web","hostname":"prod.example.com","user":"deploy","port":"2222","identityFiles":["/home/u/.ssh/id_ed25519"],"authentication":"default","proxyJump":"","advanced":{},"group":"Work/Production","tags":["web","public"],"environment":"prod","color":"","icon":"","notes":"Primary application server","favorite":true,"hidden":false,"managed":false,"synced":false,"source":"/home/u/.ssh/config","knownHost":true,"connectionCount":7}],"ok":true}"#
+
+const KEYS_JSON: str = r#"{"data":[{"name":"id_ed25519","algorithm":"ED25519","fingerprint":"SHA256:T4ZWXUYUb7bWcwGVVvAScDLIeflTwggvtuc6XmaJBhE","comment":"no comment","privatePath":"/home/u/.ssh/id_ed25519","publicPath":"/home/u/.ssh/id_ed25519.pub","managed":false,"inAgent":false,"references":["prod"]}],"ok":true}"#
+
+const DOCTOR_JSON: str = r#"{"data":{"healthy":false,"summary":{"fail":2,"warn":0,"info":4,"ok":1},"findings":[{"id":"env.openssh_ok","severity":"ok","category":"env","title":"ssh ok","fixable":false},{"id":"permissions.ssh_dir","severity":"fail","category":"permissions","title":"~/.ssh mode is too open","detail":"fix it","path":"~/.ssh","fix":"chmod 700 ~/.ssh","fixable":true}]},"ok":true}"#
+
+test "parses host list json" {
+    let hosts = bastion.model.parse_hosts(HOSTS_JSON)
+    assert hosts.len() == 1u64
+    let h = hosts[0u64]
+    assert h.alias == "prod"
+    assert h.label == "Production web"
+    assert h.hostname == "prod.example.com"
+    assert h.user == "deploy"
+    assert h.port == "2222"
+    assert h.identityFiles.len() == 1u64
+    assert h.tags.len() == 2u64 && h.tags[1u64] == "public"
+    assert h.group == "Work/Production"
+    assert h.favorite
+    assert h.knownHost
+    assert !h.hidden
+    assert h.connectionCount == 7u64
+    assert bastion.model.host_summary(h) == "deploy@prod.example.com:2222"
+}
+
+test "parses empty host list json" {
+    let hosts = bastion.model.parse_hosts(r#"{"data":[],"ok":true}"#)
+    assert hosts.len() == 0u64
+}
+
+test "parses key list json" {
+    let keys = bastion.model.parse_keys(KEYS_JSON)
+    assert keys.len() == 1u64
+    let k = keys[0u64]
+    assert k.name == "id_ed25519"
+    assert k.algorithm == "ED25519"
+    assert k.fingerprint.starts_with("SHA256:")
+    assert k.inAgent == false
+    assert k.references.len() == 1u64
+    assert k.references[0u64] == "prod"
+}
+
+test "parses doctor json" {
+    let d = bastion.model.parse_doctor(DOCTOR_JSON)
+    assert !d.healthy
+    assert d.fail == 2u64
+    assert d.ok == 1u64
+    assert d.info == 4u64
+    assert d.findings.len() == 2u64
+    assert d.findings[1u64].severity == "fail"
+    assert d.findings[1u64].fixable
+    assert bastion.model.fixable_count(d) == 1u64
+    assert bastion.model.finding_count(d, "ok") == 1u64
+}
+
+test "malformed json yields empty results" {
+    assert bastion.model.parse_hosts("not json").len() == 0u64
+    assert bastion.model.parse_keys("{").len() == 0u64
+    assert bastion.model.parse_doctor("").findings.len() == 0u64
+}

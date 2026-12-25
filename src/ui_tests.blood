@@ -1,0 +1,94 @@
+namespace bastion.ui_tests
+
+const HOSTS_JSON: str = r#"{"data":[{"alias":"prod","label":"Production web","hostname":"prod.example.com","user":"deploy","port":"2222","identityFiles":["/home/u/.ssh/id_ed25519"],"authentication":"key","proxyJump":"bastion","group":"Work/Production","tags":["web","public"],"environment":"prod","color":"","icon":"","notes":"Primary application server","favorite":true,"hidden":false,"managed":true,"synced":false,"source":"/home/u/.ssh/config","knownHost":true,"connectionCount":7},{"alias":"staging","label":"Staging","hostname":"staging.example.com","user":"ubuntu","port":"","identityFiles":[],"authentication":"default","proxyJump":"","group":"","tags":[],"environment":"staging","color":"","icon":"","notes":"","favorite":false,"hidden":false,"managed":false,"synced":false,"source":"/home/u/.ssh/config","knownHost":false,"connectionCount":0}],"ok":true}"#
+
+const KEYS_JSON: str = r#"{"data":[{"name":"id_ed25519","algorithm":"ED25519","fingerprint":"SHA256:T4ZWXUYUb7bWcwGVVvAScDLIeflTwggvtuc6XmaJBhE","comment":"work laptop","privatePath":"/home/u/.ssh/id_ed25519","publicPath":"/home/u/.ssh/id_ed25519.pub","managed":true,"inAgent":true,"references":["prod"]}],"ok":true}"#
+
+const DOCTOR_JSON: str = r#"{"data":{"healthy":false,"summary":{"fail":1,"warn":0,"info":1,"ok":1},"findings":[{"id":"env.openssh_ok","severity":"ok","category":"env","title":"ssh ok","fixable":false},{"id":"permissions.ssh_dir","severity":"fail","category":"permissions","title":"~/.ssh mode is too open","detail":"OpenSSH refuses paths accessible by others.","path":"~/.ssh","fix":"chmod 700 ~/.ssh","fixable":true}]},"ok":true}"#
+
+fn sample_app() -> bastion.App {
+    let app = bastion.new_app()
+    app.hosts = bastion.model.parse_hosts(HOSTS_JSON)
+    app.sel = "prod".clone()
+    app.keys = bastion.model.parse_keys(KEYS_JSON)
+    app.sel_key = "id_ed25519".clone()
+    app.doctor = bastion.model.parse_doctor(DOCTOR_JSON)
+    app.bast_bin = "bast".clone()
+    app.bast_version = "bast v0.12.2".clone()
+    app.status = "Loaded 2 hosts · 1 keys".clone()
+    app
+}
+
+test "renders hosts view" {
+    let app = sample_app()
+    let w = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
+    let sh = ui.Window.headless(.Dark)
+    let _ = w.step_with(app, mut sh, ui.OutlineText {}, bastion.root_draw)
+    assert w.slab.shown.find(ui.key("root")) is .Some(_)
+    assert w.slab.shown.find(ui.key("root").child("topbar")) is .Some(_)
+    assert w.slab.shown.find(ui.key("root").child("main").child("hosts-view")) is .Some(_)
+    assert w.slab.shown.find(ui.key("root").child("statusbar")) is .Some(_)
+}
+
+test "renders keys view" {
+    let app = sample_app()
+    app.tab = .Keys
+    let w = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
+    let sh = ui.Window.headless(.Dark)
+    let _ = w.step_with(app, mut sh, ui.OutlineText {}, bastion.root_draw)
+    assert w.slab.shown.find(ui.key("root").child("main").child("keys-view")) is .Some(_)
+}
+
+test "renders doctor view" {
+    let app = sample_app()
+    app.tab = .Doctor
+    let w = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
+    let sh = ui.Window.headless(.Dark)
+    let _ = w.step_with(app, mut sh, ui.OutlineText {}, bastion.root_draw)
+    assert w.slab.shown.find(ui.key("root").child("main").child("doctor-view")) is .Some(_)
+}
+
+test "renders add-host overlay" {
+    let app = sample_app()
+    app.overlay = .AddHost
+    let w = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
+    let sh = ui.Window.headless(.Dark)
+    let _ = w.step_with(app, mut sh, ui.OutlineText {}, bastion.root_draw)
+    assert w.slab.shown.find(ui.key("root").child("main").child("overlay")) is .Some(_)
+}
+
+test "visible_hosts filters by search query" {
+    let app = sample_app()
+    assert bastion.visible_hosts(app).len() == 2u64
+    app.query = "prod".clone()
+    let filtered = bastion.visible_hosts(app)
+    assert filtered.len() == 1u64 && filtered[0u64].alias == "prod"
+    app.query = "nomatch".clone()
+    assert bastion.visible_hosts(app).len() == 0u64
+}
+
+test "sort labels cycle" {
+    assert bastion.sort_label("smart") == "Smart"
+    assert bastion.sort_label("label") == "Label"
+    assert bastion.sort_label("recent") == "Recent"
+    assert bastion.sort_label("group") == "Group"
+    assert bastion.display_label(bastion.model.parse_hosts(HOSTS_JSON)[0u64]) == "Production web"
+}
+
+test "run captures command output" {
+    provide { std.sys.Host } {
+        let args: Vec<str> = []
+        args.push("hello bastion".clone())
+        let r = bastion.bast.run("/bin/echo", args)
+        assert r.ok
+        assert r.stdout == "hello bastion"
+    }
+}
+
+test "run reports nonzero exit" {
+    provide { std.sys.Host } {
+        let args: Vec<str> = []
+        let r = bastion.bast.run("/bin/false", args)
+        assert !r.ok
+    }
+}

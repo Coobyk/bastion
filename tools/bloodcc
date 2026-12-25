@@ -1,0 +1,12 @@
+#!/bin/sh
+# Clang wrapper for Blood builds: drops -fno-gnu-inline-asm (pkg/ui's C sources
+# use GNU inline asm) and enables it instead. Override the compiler with BLOOD_CLANG.
+clang_bin="${BLOOD_CLANG:-/usr/bin/clang}"
+args=""
+for a in "$@"; do
+  case "$a" in
+    -fno-gnu-inline-asm) ;;
+    *) args="$args $a" ;;
+  esac
+done
+exec "$clang_bin" -fgnu-inline-asm $args

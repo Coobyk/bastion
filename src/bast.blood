@@ -1,0 +1,181 @@
+namespace bastion.bast
+
+pub struct CliResult {
+    pub ok: bool
+    pub stdout: str
+    pub stderr: str
+}
+
+fn result(ok: bool, stdout: str, stderr: str) -> CliResult {
+    CliResult { ok, stdout: stdout.clone(), stderr: stderr.clone() }
+}
+
+pub fn run(bin: str, args: Vec<str>) -> CliResult needs { std.sys.Process } {
+    let cmd = std.sys.command(bin)
+    for a in args {
+        std.sys.arg(mut cmd, a.clone())
+    }
+    let out = try { std.sys.Process.run_status(cmd)? } catch { _ => return result(false, "", "could not run ${bin}") }
+    let ok = match out.status {
+        .Code { code } => code == 0u8
+        _ => false
+    }
+    result(ok, out.stdout.trim().clone(), out.stderr.trim().clone())
+}
+
+pub fn find_bin() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("BASTION_BAST") is .Some(p) && p.len() > 0u64 {
+        return p
+    }
+    if std.sys.which("bast", .AllowScripts) is .Some(p) {
+        return p
+    }
+    "".clone()
+}
+
+pub fn version(bin: str) -> str needs { std.sys.Process } {
+    if bin.len() == 0u64 { return "" }
+    let args: Vec<str> = []
+    args.push("--version".clone())
+    let r = run(bin, args)
+    if r.ok { r.stdout } else { "" }
+}
+
+fn list_args(parts: [str]) -> Vec<str> {
+    let args: Vec<str> = []
+    for part in parts { args.push(part.clone()) }
+    args
+}
+
+pub fn hosts_list(bin: str, sort: str) -> CliResult needs { std.sys.Process } {
+    let args: Vec<str> = []
+    args.push("hosts".clone())
+    args.push("list".clone())
+    args.push("--json".clone())
+    args.push("--sort".clone())
+    args.push(sort.clone())
+    run(bin, args)
+}
+
+pub fn keys_list(bin: str) -> CliResult needs { std.sys.Process } {
+    let args: Vec<str> = []
+    args.push("keys".clone())
+    args.push("list".clone())
+    args.push("--json".clone())
+    run(bin, args)
+}
+
+pub fn doctor(bin: str, fix: bool) -> CliResult needs { std.sys.Process } {
+    let args: Vec<str> = []
+    args.push("doctor".clone())
+    args.push("--json".clone())
+    if fix { args.push("--fix".clone()) }
+    run(bin, args)
+}
+
+pub fn host_favorite(bin: str, alias: str, favorite: bool) -> CliResult needs { std.sys.Process } {
+    let args: Vec<str> = []
+    args.push("hosts".clone())
+    args.push(if favorite { "favorite".clone() } else { "unfavorite".clone() })
+    args.push(alias.clone())
+    run(bin, args)
+}
+
+pub fn host_delete(bin: str, alias: str) -> CliResult needs { std.sys.Process } {
+    let args: Vec<str> = []
+    args.push("hosts".clone())
+    args.push("delete".clone())
+    args.push(alias.clone())
+    args.push("--yes".clone())
+    run(bin, args)
+}
+
+pub fn host_add(bin: str, label: str, hostname: str, user: str, port: str, group: str, tags: str, notes: str) -> CliResult needs { std.sys.Process } {
+    let args: Vec<str> = []
+    args.push("hosts".clone())
+    args.push("add".clone())
+    args.push(label.clone())
+    args.push("--hostname".clone())
+    args.push(hostname.clone())
+    if user.len() > 0u64 {
+        args.push("--user".clone())
+        args.push(user.clone())
+    }
+    if port.len() > 0u64 {
+        args.push("--port".clone())
+        args.push(port.clone())
+    }
+    if group.len() > 0u64 {
+        args.push("--group".clone())
+        args.push(group.clone())
+    }
+    if tags.len() > 0u64 {
+        for raw in tags.split(",") {
+            let tag = raw.trim()
+            if tag.len() > 0u64 {
+                args.push("--tag".clone())
+                args.push(tag.clone())
+            }
+        }
+    }
+    if notes.len() > 0u64 {
+        args.push("--notes".clone())
+        args.push(notes.clone())
+    }
+    run(bin, args)
+}
+
+pub fn key_generate(bin: str, name: str, algorithm: str, no_passphrase: bool) -> CliResult needs { std.sys.Process } {
+    let args: Vec<str> = []
+    args.push("keys".clone())
+    args.push("generate".clone())
+    args.push(name.clone())
+    args.push("--algorithm".clone())
+    args.push(algorithm.clone())
+    if no_passphrase {
+        args.push("--no-passphrase".clone())
+    }
+    run(bin, args)
+}
+
+pub fn key_public(bin: str, name: str) -> CliResult needs { std.sys.Process } {
+    let args: Vec<str> = []
+    args.push("keys".clone())
+    args.push("public".clone())
+    args.push(name.clone())
+    run(bin, args)
+}
+
+/// Opens `bast connect <alias>` in the first available terminal emulator.
+/// Returns the emulator name on success, or an empty string with an error in `err`.
+pub fn launch_connect(bin: str, alias: str) -> CliResult needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let terminals: Vec<str> = []
+    terminals.push("x-terminal-emulator".clone())
+    terminals.push("gnome-terminal".clone())
+    terminals.push("konsole".clone())
+    terminals.push("alacritty".clone())
+    terminals.push("kitty".clone())
+    terminals.push("xterm".clone())
+    for t in terminals {
+        if std.sys.which(t.clone(), .AllowScripts) is .Some(_) {
+            let cmd = std.sys.command("setsid")
+            std.sys.arg(mut cmd, "-f")
+            std.sys.arg(mut cmd, t.clone())
+            if t == "gnome-terminal" {
+                std.sys.arg(mut cmd, "--")
+            } else {
+                std.sys.arg(mut cmd, "-e")
+            }
+            std.sys.arg(mut cmd, bin.clone())
+            std.sys.arg(mut cmd, "connect".clone())
+            std.sys.arg(mut cmd, alias.clone())
+            let out = try { std.sys.Process.run_status(cmd)? } catch { _ => return result(false, "", "could not launch ${t}") }
+            let ok = match out.status {
+                .Code { code } => code == 0u8
+                _ => false
+            }
+            if ok { return result(true, t.clone(), "") }
+        }
+    }
+    result(false, "", "no terminal emulator found — run: bast connect ${alias}")
+}

@@ -1,0 +1,24 @@
+namespace bastion
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost } {
+        let s = new_app()
+        load_all(mut s)
+        run_app(move s)
+    }
+}
+
+fn run_app(move state: App) -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, ui.WindowHost } {
+    let r = ui.app.Runner.open<ui.app.Main, Msg>()
+    defer r.close()
+    let s = move state
+    let turns = 0u64
+    while r.next(mut s,
+        |_s, mut sh| { sh.window(ui.app.MAIN, "Bastion", 1180.0, 760.0) },
+        |_w, st, mut v| { root_draw(st, mut v) },
+        |mut st, move m, mut c| { handle(mut st, move m, mut c) }
+    ) {
+        turns += 1u64
+    }
+    if turns == 0u64 { 2u8 } else { 0u8 }
+}

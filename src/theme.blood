@@ -1,0 +1,43 @@
+namespace bastion.theme
+
+/// Palettes inspired by bast.sh: near-black midnight canvas, lavender accent,
+/// a green/amber/red status scale.
+pub struct Palette {
+    pub bg: ui.Color
+    pub panel: ui.Color
+    pub surface: ui.Color
+    pub hover: ui.Color
+    pub border: ui.Color
+    pub text: ui.Color
+    pub muted: ui.Color
+    pub accent: ui.Color
+    pub accent_soft: ui.Color
+    pub on_accent: ui.Color
+    pub ok: ui.Color
+    pub warn: ui.Color
+    pub info: ui.Color
+    pub danger: ui.Color
+    pub danger_soft: ui.Color
+    pub scrim: ui.Color
+}
+
+pub fn dark() -> Palette {
+    Palette {
+        bg: ui.Color.srgb(5u8, 8u8, 15u8, 1.0)
+        panel: ui.Color.srgb(10u8, 13u8, 18u8, 1.0)
+        surface: ui.Color.srgb(12u8, 15u8, 20u8, 1.0)
+        hover: ui.Color.srgb(22u8, 27u8, 36u8, 1.0)
+        border: ui.Color.srgb(31u8, 39u8, 51u8, 1.0)
+        text: ui.Color.srgb(232u8, 238u8, 246u8, 1.0)
+        muted: ui.Color.srgb(154u8, 168u8, 188u8, 1.0)
+        accent: ui.Color.srgb(198u8, 182u8, 242u8, 1.0)
+        accent_soft: ui.Color.srgb(43u8, 37u8, 68u8, 1.0)
+        on_accent: ui.Color.srgb(12u8, 12u8, 22u8, 1.0)
+        ok: ui.Color.srgb(63u8, 185u8, 80u8, 1.0)
+        warn: ui.Color.srgb(210u8, 153u8, 34u8, 1.0)
+        info: ui.Color.srgb(88u8, 166u8, 255u8, 1.0)
+        danger: ui.Color.srgb(248u8, 81u8, 73u8, 1.0)
+        danger_soft: ui.Color.srgb(58u8, 24u8, 27u8, 1.0)
+        scrim: ui.Color.srgb(0u8, 0u8, 0u8, 0.62)
+    }
+}

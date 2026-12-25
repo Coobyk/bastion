@@ -1,0 +1,242 @@
+namespace bastion.model
+
+pub struct Host {
+    pub alias: str
+    pub label: str
+    pub hostname: str
+    pub user: str
+    pub port: str
+    pub identityFiles: Vec<str>
+    pub authentication: str
+    pub proxyJump: str
+    pub group: str
+    pub tags: Vec<str>
+    pub environment: str
+    pub color: str
+    pub icon: str
+    pub notes: str
+    pub favorite: bool
+    pub hidden: bool
+    pub managed: bool
+    pub synced: bool
+    pub source: str
+    pub knownHost: bool
+    pub connectionCount: u64
+}
+
+pub struct Key {
+    pub name: str
+    pub algorithm: str
+    pub fingerprint: str
+    pub comment: str
+    pub privatePath: str
+    pub publicPath: str
+    pub managed: bool
+    pub inAgent: bool
+    pub references: Vec<str>
+}
+
+pub struct Finding {
+    pub id: str
+    pub severity: str
+    pub category: str
+    pub title: str
+    pub detail: str
+    pub path: str
+    pub host: str
+    pub fix: str
+    pub fixable: bool
+}
+
+pub struct Doctor {
+    pub healthy: bool
+    pub total: u64
+    pub ok: u64
+    pub info: u64
+    pub warn: u64
+    pub fail: u64
+    pub findings: Vec<Finding>
+}
+
+pub fn empty_doctor() -> Doctor {
+    Doctor {
+        healthy: false
+        total: 0u64
+        ok: 0u64
+        info: 0u64
+        warn: 0u64
+        fail: 0u64
+        findings: []
+    }
+}
+
+fn string_list(c: std.json.Cursor, key: str) -> Vec<str> fails { std.json.Bad } {
+    let out: Vec<str> = []
+    if c.opt_field(key)? is .Some(ac) {
+        let it = ac
+        loop {
+            let .Some(e) = it.next_elem()? else { break }
+            out.push(e.as_str()?)
+        }
+    }
+    out
+}
+
+fn parse_host(e: std.json.Cursor) -> Host fails { std.json.Bad } {
+    Host {
+        alias: e.str_or("alias", "")?
+        label: e.str_or("label", "")?
+        hostname: e.str_or("hostname", "")?
+        user: e.str_or("user", "")?
+        port: e.str_or("port", "")?
+        identityFiles: string_list(e, "identityFiles")?
+        authentication: e.str_or("authentication", "")?
+        proxyJump: e.str_or("proxyJump", "")?
+        group: e.str_or("group", "")?
+        tags: string_list(e, "tags")?
+        environment: e.str_or("environment", "")?
+        color: e.str_or("color", "")?
+        icon: e.str_or("icon", "")?
+        notes: e.str_or("notes", "")?
+        favorite: e.bool_or("favorite", false)?
+        hidden: e.bool_or("hidden", false)?
+        managed: e.bool_or("managed", false)?
+        synced: e.bool_or("synced", false)?
+        source: e.str_or("source", "")?
+        knownHost: e.bool_or("knownHost", false)?
+        connectionCount: e.u64_or("connectionCount", 0u64)?
+    }
+}
+
+fn parse_hosts_root(root: std.json.Cursor, mut out: Vec<Host>) -> () fails { std.json.Bad } {
+    if root.opt_field("data")? is .Some(dc) {
+        let it = dc
+        loop {
+            let .Some(e) = it.next_elem()? else { break }
+            out.push(parse_host(e)?)
+        }
+    }
+}
+
+pub fn parse_hosts(text: str) -> Vec<Host> {
+    let out: Vec<Host> = []
+    let bytes: [u8] = text
+    let root = std.json.Cursor.new(bytes)
+    let _ = try { parse_hosts_root(root, mut out)?; true } catch { std.json.Bad { .. } => false }
+    out
+}
+
+fn parse_key(e: std.json.Cursor) -> Key fails { std.json.Bad } {
+    Key {
+        name: e.str_or("name", "")?
+        algorithm: e.str_or("algorithm", "")?
+        fingerprint: e.str_or("fingerprint", "")?
+        comment: e.str_or("comment", "")?
+        privatePath: e.str_or("privatePath", "")?
+        publicPath: e.str_or("publicPath", "")?
+        managed: e.bool_or("managed", false)?
+        inAgent: e.bool_or("inAgent", false)?
+        references: string_list(e, "references")?
+    }
+}
+
+fn parse_keys_root(root: std.json.Cursor, mut out: Vec<Key>) -> () fails { std.json.Bad } {
+    if root.opt_field("data")? is .Some(dc) {
+        let it = dc
+        loop {
+            let .Some(e) = it.next_elem()? else { break }
+            out.push(parse_key(e)?)
+        }
+    }
+}
+
+pub fn parse_keys(text: str) -> Vec<Key> {
+    let out: Vec<Key> = []
+    let bytes: [u8] = text
+    let root = std.json.Cursor.new(bytes)
+    let _ = try { parse_keys_root(root, mut out)?; true } catch { std.json.Bad { .. } => false }
+    out
+}
+
+fn parse_finding(e: std.json.Cursor) -> Finding fails { std.json.Bad } {
+    Finding {
+        id: e.str_or("id", "")?
+        severity: e.str_or("severity", "")?
+        category: e.str_or("category", "")?
+        title: e.str_or("title", "")?
+        detail: e.str_or("detail", "")?
+        path: e.str_or("path", "")?
+        host: e.str_or("host", "")?
+        fix: e.str_or("fix", "")?
+        fixable: e.bool_or("fixable", false)?
+    }
+}
+
+fn parse_doctor_root(root: std.json.Cursor, mut d: Doctor) -> () fails { std.json.Bad } {
+    if root.opt_field("data")? is .Some(data) {
+        d.healthy = data.bool_or("healthy", false)?
+        if data.opt_field("summary")? is .Some(sum) {
+            d.ok = sum.u64_or("ok", 0u64)?
+            d.info = sum.u64_or("info", 0u64)?
+            d.warn = sum.u64_or("warn", 0u64)?
+            d.fail = sum.u64_or("fail", 0u64)?
+            d.total = d.ok + d.info + d.warn + d.fail
+        }
+        if data.opt_field("findings")? is .Some(fc) {
+            let it = fc
+            loop {
+                let .Some(e) = it.next_elem()? else { break }
+                d.findings.push(parse_finding(e)?)
+            }
+        }
+    }
+}
+
+pub fn parse_doctor(text: str) -> Doctor {
+    let d = empty_doctor()
+    let bytes: [u8] = text
+    let root = std.json.Cursor.new(bytes)
+    let _ = try { parse_doctor_root(root, mut d)?; true } catch { std.json.Bad { .. } => false }
+    d
+}
+
+pub fn host_summary(h: Host) -> str {
+    let dest = if h.hostname.len() > 0u64 { h.hostname.clone() } else { h.alias.clone() }
+    let user = if h.user.len() > 0u64 { "${h.user}@" } else { "" }
+    let port = if h.port.len() > 0u64 { ":${h.port}" } else { "" }
+    "${user}${dest}${port}"
+}
+
+pub fn join_tags(tags: Vec<str>) -> str {
+    let out = ""
+    for t in tags {
+        if out.len() > 0u64 { out.push(", ") }
+        out.push(t.clone())
+    }
+    out
+}
+
+pub fn join_lines(items: Vec<str>) -> str {
+    let out = ""
+    for t in items {
+        if out.len() > 0u64 { out.push("\n") }
+        out.push(t.clone())
+    }
+    out
+}
+
+pub fn finding_count(doctor: Doctor, severity: str) -> u64 {
+    let n = 0u64
+    for f in doctor.findings {
+        if f.severity == severity { n += 1u64 }
+    }
+    n
+}
+
+pub fn fixable_count(doctor: Doctor) -> u64 {
+    let n = 0u64
+    for f in doctor.findings {
+        if f.fixable { n += 1u64 }
+    }
+    n
+}
