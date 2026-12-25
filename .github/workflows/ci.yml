@@ -1,0 +1,160 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BLOOD_VERSION: 0.0.23
+
+jobs:
+  linux:
+    name: Linux x86_64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood
+        run: |
+          curl -fsSLo blood-install.sh https://raw.githubusercontent.com/anomalyco/blood/v${{ env.BLOOD_VERSION }}/tools/install/install.sh
+          sh blood-install.sh --version ${{ env.BLOOD_VERSION }}
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Check and test
+        env:
+          BLOOD_CC: ${{ github.workspace }}/tools/bloodcc
+        run: |
+          chmod +x tools/bloodcc
+          blood --version
+          blood check
+          blood test
+
+      - name: Build
+        env:
+          BLOOD_CC: ${{ github.workspace }}/tools/bloodcc
+        run: blood build -o bastion
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp bastion README.md dist/
+          tar -C dist -czf bastion-linux-x86_64.tar.gz .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bastion-linux-x86_64
+          path: bastion-linux-x86_64.tar.gz
+
+  macos:
+    name: macOS arm64
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood
+        run: |
+          curl -fsSLo blood-install.sh https://raw.githubusercontent.com/anomalyco/blood/v${{ env.BLOOD_VERSION }}/tools/install/install.sh
+          sh blood-install.sh --version ${{ env.BLOOD_VERSION }}
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Check and test
+        env:
+          BLOOD_CC: ${{ github.workspace }}/tools/bloodcc
+        run: |
+          chmod +x tools/bloodcc
+          blood --version
+          blood check
+          blood test
+
+      - name: Build
+        env:
+          BLOOD_CC: ${{ github.workspace }}/tools/bloodcc
+        run: blood build -o bastion
+
+      - name: Create app bundle and DMG
+        run: |
+          mkdir -p dist/Bastion.app/Contents/MacOS dist/dmg
+          cp bastion dist/Bastion.app/Contents/MacOS/Bastion
+          cp packaging/macos/Info.plist dist/Bastion.app/Contents/Info.plist
+          codesign --force --deep --sign - dist/Bastion.app
+          cp -R dist/Bastion.app dist/dmg/
+          ln -s /Applications dist/dmg/Applications
+          hdiutil create -volname Bastion -srcfolder dist/dmg -ov -format UDZO bastion-macos-arm64.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bastion-macos-arm64-dmg
+          path: bastion-macos-arm64.dmg
+
+  windows:
+    name: Windows x86_64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Put LLVM on PATH
+        shell: pwsh
+        run: |
+          $llvm = "C:\Program Files\LLVM\bin"
+          if (Test-Path $llvm) {
+            $llvm | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            & "$llvm\clang.exe" --version
+          }
+
+      - name: Install Blood
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/anomalyco/blood/v${{ env.BLOOD_VERSION }}/tools/install/install.ps1" -OutFile blood-install.ps1
+          pwsh -NoProfile -File blood-install.ps1 -Version ${{ env.BLOOD_VERSION }} -InstallRoot "$env:RUNNER_TEMP\blood" -NoPathUpdate -SkipDoctor
+          "$env:RUNNER_TEMP\blood\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Check and test
+        shell: pwsh
+        env:
+          BLOOD_CC: ${{ github.workspace }}\tools\bloodcc.cmd
+        run: |
+          blood --version
+          blood check
+          blood test
+
+      - name: Build
+        shell: pwsh
+        env:
+          BLOOD_CC: ${{ github.workspace }}\tools\bloodcc.cmd
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          blood build -o dist\bastion.exe
+
+      - name: Build EXE installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) {
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          if (!(Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc packaging\windows\bastion.iss
+
+      - name: Build MSI installer (WiX)
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix
+          $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
+          wix build packaging\windows\bastion.wxs -arch x64 -o dist\bastion-windows-x86_64.msi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bastion-windows-x86_64
+          path: |
+            dist\bastion.exe
+            dist\bastion-windows-x86_64-setup.exe
+            dist\bastion-windows-x86_64.msi

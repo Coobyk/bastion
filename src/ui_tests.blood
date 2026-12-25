@@ -77,18 +77,25 @@ test "sort labels cycle" {
 
 test "run captures command output" {
     provide { std.sys.Host } {
-        let args: Vec<str> = []
-        args.push("hello bastion".clone())
-        let r = bastion.bast.run("/bin/echo", args)
-        assert r.ok
-        assert r.stdout == "hello bastion"
+        if std.sys.which("sh", .AllowScripts) is .Some(sh) {
+            let args: Vec<str> = []
+            args.push("-c".clone())
+            args.push("printf 'hello bastion'".clone())
+            let r = bastion.bast.run(sh, args)
+            assert r.ok
+            assert r.stdout == "hello bastion"
+        }
     }
 }
 
 test "run reports nonzero exit" {
     provide { std.sys.Host } {
-        let args: Vec<str> = []
-        let r = bastion.bast.run("/bin/false", args)
-        assert !r.ok
+        if std.sys.which("sh", .AllowScripts) is .Some(sh) {
+            let args: Vec<str> = []
+            args.push("-c".clone())
+            args.push("exit 3".clone())
+            let r = bastion.bast.run(sh, args)
+            assert !r.ok
+        }
     }
 }

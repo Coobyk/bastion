@@ -1,3 +1,5 @@
 .blood/
 /bastion
+/bastion.exe
+dist/
 *.o

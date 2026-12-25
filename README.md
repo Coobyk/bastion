@@ -51,6 +51,20 @@ blood build -o bastion
 sources use GNU inline assembly (`_deplibs` sections), which the compiler
 driver disables by default. Override the compiler with `BLOOD_CLANG` if needed.
 
+## CI and installers
+
+`.github/workflows/ci.yml` builds Bastion on all three platforms and uploads the
+artifacts for every push and pull request:
+
+| Platform | Artifact |
+| --- | --- |
+| Linux x86_64 | `bastion-linux-x86_64.tar.gz` |
+| macOS arm64 | `bastion-macos-arm64.dmg` (an ad-hoc signed `Bastion.app` plus an `/Applications` shortcut) |
+| Windows x86_64 | `bastion-windows-x86_64-setup.exe` (Inno Setup), `bastion-windows-x86_64.msi` (WiX) |
+
+Packaging sources live in `packaging/` (`packaging/windows/bastion.iss`,
+`packaging/windows/bastion.wxs`, `packaging/macos/Info.plist`).
+
 ## Layout
 
 - `src/main.blood` — window bootstrap (`ui.app.Runner`)
