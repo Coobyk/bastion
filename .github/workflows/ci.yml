@@ -118,8 +118,6 @@ jobs:
 
       - name: Check and test
         shell: pwsh
-        env:
-          BLOOD_CC: ${{ github.workspace }}\tools\bloodcc.cmd
         run: |
           blood --version
           blood pkg fetch
@@ -128,8 +126,6 @@ jobs:
 
       - name: Build
         shell: pwsh
-        env:
-          BLOOD_CC: ${{ github.workspace }}\tools\bloodcc.cmd
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           blood build -o dist\bastion.exe
