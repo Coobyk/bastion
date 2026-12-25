@@ -65,6 +65,14 @@ artifacts for every push and pull request:
 Packaging sources live in `packaging/` (`packaging/windows/bastion.iss`,
 `packaging/windows/bastion.wxs`, `packaging/macos/Info.plist`).
 
+Pushing a `v*` tag publishes a GitHub Release with every artifact plus a
+`SHA256SUMS.txt`:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
 ## Layout
 
 - `src/main.blood` — window bootstrap (`ui.app.Runner`)
