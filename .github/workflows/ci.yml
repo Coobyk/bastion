@@ -146,7 +146,7 @@ jobs:
       - name: Build MSI installer (WiX)
         shell: pwsh
         run: |
-          dotnet tool install --global wix
+          dotnet tool install --global wix --version 5.0.2
           $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
           wix build packaging\windows\bastion.wxs -arch x64 -o dist\bastion-windows-x86_64.msi
 
