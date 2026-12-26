@@ -240,3 +240,101 @@ pub fn fixable_count(doctor: Doctor) -> u64 {
     }
     n
 }
+
+pub struct Tunnel {
+    pub name: str
+    pub group: str
+    pub host: str
+    pub mode: str
+    pub local: str
+    pub remote: str
+    pub state: str
+}
+
+pub struct SyncProvider {
+    pub name: str
+    pub enabled: bool
+    pub auto_sync: bool
+    pub error: str
+}
+
+fn parse_tunnel(e: std.json.Cursor) -> Tunnel fails { std.json.Bad } {
+    Tunnel {
+        name: e.str_or("name", "")?
+        group: e.str_or("group", "")?
+        host: e.str_or("host", "")?
+        mode: e.str_or("mode", "")?
+        local: e.str_or("local", "")?
+        remote: e.str_or("remote", "")?
+        state: e.str_or("state", "")?
+    }
+}
+
+fn parse_tunnels_root(root: std.json.Cursor, mut out: Vec<Tunnel>) -> () fails { std.json.Bad } {
+    if root.opt_field("data")? is .Some(dc) {
+        let it = dc
+        loop {
+            let .Some(e) = it.next_elem()? else { break }
+            out.push(parse_tunnel(e)?)
+        }
+    }
+}
+
+pub fn parse_tunnels(text: str) -> Vec<Tunnel> {
+    let out: Vec<Tunnel> = []
+    let bytes: [u8] = text
+    let root = std.json.Cursor.new(bytes)
+    let _ = try { parse_tunnels_root(root, mut out)?; true } catch { std.json.Bad { .. } => false }
+    out
+}
+
+fn provider_error(v: std.json.Cursor) -> str fails { std.json.Bad } {
+    if v.opt_str("error")? is .Some(e) && e.len() > 0u64 { return e }
+    if v.opt_str("gcloudError")? is .Some(e) && e.len() > 0u64 { return e }
+    if v.opt_str("awsCliError")? is .Some(e) && e.len() > 0u64 { return e }
+    if v.opt_str("azureCliError")? is .Some(e) && e.len() > 0u64 { return e }
+    if v.opt_str("boatCliError")? is .Some(e) && e.len() > 0u64 { return e }
+    if v.opt_str("flyCliError")? is .Some(e) && e.len() > 0u64 { return e }
+    if v.opt_str("doctlError")? is .Some(e) && e.len() > 0u64 { return e }
+    if v.opt_str("boxdCliError")? is .Some(e) && e.len() > 0u64 { return e }
+    "".clone()
+}
+
+fn parse_sync_root(root: std.json.Cursor, mut out: Vec<SyncProvider>) -> () fails { std.json.Bad } {
+    if root.opt_field("data")? is .Some(data) {
+        let it = data
+        loop {
+            let .Some(f) = it.next_field()? else { break }
+            let name = f.key_str()?
+            let val = f.value
+            out.push(SyncProvider {
+                name
+                enabled: val.bool_or("enabled", false)?
+                auto_sync: val.bool_or("autoSync", false)?
+                error: provider_error(val)?
+            })
+        }
+    }
+}
+
+pub fn parse_sync_providers(text: str) -> Vec<SyncProvider> {
+    let out: Vec<SyncProvider> = []
+    let bytes: [u8] = text
+    let root = std.json.Cursor.new(bytes)
+    let _ = try { parse_sync_root(root, mut out)?; true } catch { std.json.Bad { .. } => false }
+    out
+}
+
+pub fn parse_vault_linked(text: str) -> bool {
+    let bytes: [u8] = text
+    let root = std.json.Cursor.new(bytes)
+    let linked = false
+    let _ = try { parse_vault_root(root, mut linked)?; true } catch { std.json.Bad { .. } => false }
+    linked
+}
+
+fn parse_vault_root(root: std.json.Cursor, mut linked: bool) -> () fails { std.json.Bad } {
+    if root.opt_field("data")? is .Some(data) {
+        linked = data.bool_or("linked", false)?
+    }
+}

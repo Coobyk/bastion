@@ -48,6 +48,29 @@ test "renders doctor view" {
     assert w.slab.shown.find(ui.key("root").child("main").child("doctor-view")) is .Some(_)
 }
 
+test "renders tunnels sync and console views" {
+    let app = sample_app()
+    app.tab = .Tunnels
+    let w = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
+    let sh = ui.Window.headless(.Dark)
+    let _ = w.step_with(app, mut sh, ui.OutlineText {}, bastion.root_draw)
+    assert w.slab.shown.find(ui.key("root").child("main").child("tunnels-view")) is .Some(_)
+
+    let app2 = sample_app()
+    app2.tab = .Sync
+    let w2 = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
+    let sh2 = ui.Window.headless(.Dark)
+    let _ = w2.step_with(app2, mut sh2, ui.OutlineText {}, bastion.root_draw)
+    assert w2.slab.shown.find(ui.key("root").child("main").child("sync-view")) is .Some(_)
+
+    let app3 = sample_app()
+    app3.tab = .Console
+    let w3 = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
+    let sh3 = ui.Window.headless(.Dark)
+    let _ = w3.step_with(app3, mut sh3, ui.OutlineText {}, bastion.root_draw)
+    assert w3.slab.shown.find(ui.key("root").child("main").child("console-view")) is .Some(_)
+}
+
 test "renders add-host overlay" {
     let app = sample_app()
     app.overlay = .AddHost
@@ -81,7 +104,7 @@ test "run captures command output" {
             let args: Vec<str> = []
             args.push("-c".clone())
             args.push("printf 'hello bastion'".clone())
-            let r = bastion.bast.run(sh, args)
+            let r = bastion.bast.run_raw(sh, args)
             assert r.ok
             assert r.stdout == "hello bastion"
         }
@@ -94,8 +117,15 @@ test "run reports nonzero exit" {
             let args: Vec<str> = []
             args.push("-c".clone())
             args.push("exit 3".clone())
-            let r = bastion.bast.run(sh, args)
+            let r = bastion.bast.run_raw(sh, args)
             assert !r.ok
         }
     }
+}
+
+test "splits console args" {
+    let args = bastion.bast.split_args("hosts add \"my server\" --hostname prod --tag web")
+    assert args.len() == 7u64
+    assert args[2u64] == "my server"
+    assert args[6u64] == "web"
 }

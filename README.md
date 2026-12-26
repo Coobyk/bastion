@@ -12,17 +12,23 @@ keys, and run the doctor — all while OpenSSH stays the source of truth.
 
 ## Features
 
-- **Hosts** — search, sort (Smart / Label / Recent / Group), browse every host
-  from `~/.ssh/config`, see the full detail panel (hostname, user, port, auth,
-  identity files, proxy jump, group, tags, environment, notes, source,
-  known-host state, connection count).
-- **Host actions** — Connect (opens `bast connect <alias>` in your terminal
-  emulator), Favorite / Unfavorite, Delete (with confirmation), Add host
-  (label, hostname, user, port, group, tags, notes).
+- **Hosts** — search, filter hidden hosts, sort (Smart / Label / Recent /
+  Group), browse every host from `~/.ssh/config`, and inspect the full detail
+  panel (hostname, user, port, auth, identity files, proxy jump, group, tags,
+  environment, notes, source, managed/synced flags, connection count).
+  Actions: Connect, Add, Edit, Favorite/Unfavorite, Hide/Unhide, Promote to
+  Bast-managed, Forget known host, Delete.
 - **Keys** — list keys with algorithm, fingerprint, comment, paths, managed and
-  ssh-agent status, and the hosts that reference them. Generate an ed25519 or
-  RSA keypair, or view any key's public half.
+  ssh-agent status, and the hosts that reference them. Actions: generate
+  ed25519/RSA, import, comment, install on host, export, promote, show public
+  key, delete.
+- **Tunnels** — list named forwards with live state, add local/remote/socks
+  tunnels, open, close, remove.
+- **Sync** — Vault status with push/pull/logout, and cloud sync provider
+  status with one-click sync.
 - **Doctor** — run `bast doctor`, see findings by severity, and apply fixes.
+- **Console** — run any `bast` command (e.g. `rdp list`, `web add`, `vault
+  login`, `sync gcp`, `update`, cloud provider lifecycles) and view its output.
 - **No hidden state** — every view refreshes from the `bast` CLI; if the CLI is
   missing, Bastion says so instead of failing silently.
 

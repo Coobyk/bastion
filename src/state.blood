@@ -1,7 +1,7 @@
 namespace bastion
 
-@derive(Copy, Eq) pub enum Tab { Hosts, Keys, Doctor }
-@derive(Copy, Eq) pub enum Overlay { None, AddHost, GenerateKey, ConfirmDelete, ShowPublicKey }
+@derive(Copy, Eq) pub enum Tab { Hosts, Keys, Tunnels, Sync, Doctor, Console }
+@derive(Copy, Eq) pub enum Overlay { None, AddHost, EditHost, GenerateKey, ConfirmDeleteHost, ShowPublicKey, ImportKey, KeyComment, KeyInstall, KeyExport, ConfirmDeleteKey, AddTunnel, ConfirmRemoveTunnel }
 
 pub enum Msg {
     Boot
@@ -9,28 +9,47 @@ pub enum Msg {
     Refresh
     SelectHost(str)
     SelectKey(str)
+    SelectTunnel(str)
     SetQuery(str)
     CycleSort
     ToggleFavorite
+    ToggleHidden
+    PromoteHost
+    RemoveKnownHost
     Connect
+    ToggleShowHidden
     OpenAddHost
-    AddHostLabel(str)
-    AddHostHostname(str)
-    AddHostUser(str)
-    AddHostPort(str)
-    AddHostGroup(str)
-    AddHostTags(str)
-    AddHostNotes(str)
-    SubmitAddHost
+    OpenEditHost
     OpenDeleteHost
-    ConfirmDeleteHost
     OpenGenerateKey
-    GenName(str)
+    ShowPublicKey
+    OpenImportKey
+    OpenKeyComment
+    OpenKeyPromote
+    OpenKeyInstall
+    OpenKeyExport
+    OpenDeleteKey
+    OpenAddTunnel
+    TunnelOpen(str)
+    TunnelClose(str)
+    TunnelRemove(str)
+    VaultPush
+    VaultPull
+    VaultLogout
+    SyncNow(str)
+    RunDoctorFix
+    ConsoleInput(str)
+    ConsoleRun
+    D1(str)
+    D2(str)
+    D3(str)
+    D4(str)
+    D5(str)
+    D6(str)
+    D7(str)
     GenAlgo(u8)
     GenNoPassphrase(bool)
-    SubmitGenerateKey
-    ShowPublicKey
-    RunDoctorFix
+    SubmitDialog
     CloseOverlay
 }
 
@@ -38,9 +57,15 @@ pub struct App {
     pub tab: Tab
     pub hosts: Vec<model.Host>
     pub sel: str
+    pub show_hidden: bool
     pub keys: Vec<model.Key>
     pub sel_key: str
+    pub tunnels: Vec<model.Tunnel>
+    pub sel_tunnel: str
     pub doctor: model.Doctor
+    pub sync_providers: Vec<model.SyncProvider>
+    pub vault_linked: bool
+    pub vault_note: str
     pub query: str
     pub sort: str
     pub bast_bin: str
@@ -52,17 +77,22 @@ pub struct App {
     pub hosts_loaded: bool
     pub keys_loaded: bool
     pub doctor_loaded: bool
-    pub f_label: str
-    pub f_hostname: str
-    pub f_user: str
-    pub f_port: str
-    pub f_group: str
-    pub f_tags: str
-    pub f_notes: str
-    pub k_name: str
+    pub tunnels_loaded: bool
+    pub sync_loaded: bool
+    pub vault_loaded: bool
     pub k_algo: u8
     pub k_no_pass: bool
     pub pubkey: str
+    pub d1: str
+    pub d2: str
+    pub d3: str
+    pub d4: str
+    pub d5: str
+    pub d6: str
+    pub d7: str
+    pub console_input: str
+    pub console_output: str
+    pub console_ok: bool
 }
 
 pub fn new_app() -> App {
@@ -70,9 +100,15 @@ pub fn new_app() -> App {
         tab: .Hosts
         hosts: []
         sel: ""
+        show_hidden: false
         keys: []
         sel_key: ""
+        tunnels: []
+        sel_tunnel: ""
         doctor: model.empty_doctor()
+        sync_providers: []
+        vault_linked: false
+        vault_note: ""
         query: ""
         sort: "smart"
         bast_bin: ""
@@ -84,17 +120,22 @@ pub fn new_app() -> App {
         hosts_loaded: false
         keys_loaded: false
         doctor_loaded: false
-        f_label: ""
-        f_hostname: ""
-        f_user: ""
-        f_port: ""
-        f_group: ""
-        f_tags: ""
-        f_notes: ""
-        k_name: ""
+        tunnels_loaded: false
+        sync_loaded: false
+        vault_loaded: false
         k_algo: 0u8
         k_no_pass: true
         pubkey: ""
+        d1: ""
+        d2: ""
+        d3: ""
+        d4: ""
+        d5: ""
+        d6: ""
+        d7: ""
+        console_input: ""
+        console_output: ""
+        console_ok: true
     }
 }
 
@@ -112,6 +153,13 @@ pub fn find_key(s: App, name: str) -> Option<model.Key> {
     .None
 }
 
+pub fn find_tunnel(s: App, name: str) -> Option<model.Tunnel> {
+    for t in s.tunnels {
+        if t.name == name { return .Some(t.clone()) }
+    }
+    .None
+}
+
 fn host_matches(h: model.Host, q: str) -> bool {
     if q.len() == 0u64 { return true }
     let needle = std.text.lower(q.clone())
@@ -122,6 +170,7 @@ fn host_matches(h: model.Host, q: str) -> bool {
 pub fn visible_hosts(s: App) -> Vec<model.Host> {
     let out: Vec<model.Host> = []
     for h in s.hosts {
+        if !s.show_hidden && h.hidden { continue }
         if host_matches(h.clone(), s.query.clone()) { out.push(h.clone()) }
     }
     out
@@ -135,12 +184,18 @@ fn alias_for_label(s: App, label: str) -> str {
 }
 
 fn ensure_selection(mut s: App) {
-    if s.hosts.len() == 0u64 {
+    let rows = visible_hosts(s)
+    if rows.len() == 0u64 {
+        if s.sel.len() > 0u64 && find_host(s, s.sel.clone()) is .Some(_) && s.show_hidden { return }
         s.sel = ""
         return
     }
-    if s.sel.len() > 0u64 && find_host(s, s.sel.clone()) is .Some(_) { return }
-    s.sel = s.hosts[0u64].alias.clone()
+    if s.sel.len() > 0u64 {
+        for h in rows {
+            if h.alias == s.sel { return }
+        }
+    }
+    s.sel = rows[0u64].alias.clone()
 }
 
 fn ensure_key_selection(mut s: App) {
@@ -150,6 +205,15 @@ fn ensure_key_selection(mut s: App) {
     }
     if s.sel_key.len() > 0u64 && find_key(s, s.sel_key.clone()) is .Some(_) { return }
     s.sel_key = s.keys[0u64].name.clone()
+}
+
+fn ensure_tunnel_selection(mut s: App) {
+    if s.tunnels.len() == 0u64 {
+        s.sel_tunnel = ""
+        return
+    }
+    if s.sel_tunnel.len() > 0u64 && find_tunnel(s, s.sel_tunnel.clone()) is .Some(_) { return }
+    s.sel_tunnel = s.tunnels[0u64].name.clone()
 }
 
 fn set_error(mut s: App, text: str) {
@@ -164,7 +228,7 @@ fn set_ok(mut s: App, text: str) {
 
 pub fn refresh_hosts(mut s: App) needs { std.sys.Process } {
     if s.bast_bin.len() == 0u64 { return }
-    let r = bast.hosts_list(s.bast_bin.clone(), s.sort.clone())
+    let r = bast.hosts_list(s.bast_bin.clone(), s.sort.clone(), s.show_hidden)
     s.hosts_loaded = true
     if r.ok {
         s.hosts = model.parse_hosts(r.stdout.clone())
@@ -197,6 +261,42 @@ pub fn refresh_doctor(mut s: App) needs { std.sys.Process } {
     }
 }
 
+pub fn refresh_tunnels(mut s: App) needs { std.sys.Process } {
+    if s.bast_bin.len() == 0u64 { return }
+    let r = bast.tunnels_list(s.bast_bin.clone())
+    s.tunnels_loaded = true
+    if r.ok {
+        s.tunnels = model.parse_tunnels(r.stdout.clone())
+        ensure_tunnel_selection(mut s)
+    } else {
+        set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to list tunnels".clone() })
+    }
+}
+
+pub fn refresh_sync(mut s: App) needs { std.sys.Process } {
+    if s.bast_bin.len() == 0u64 { return }
+    let r = bast.sync_status(s.bast_bin.clone())
+    s.sync_loaded = true
+    if r.ok {
+        s.sync_providers = model.parse_sync_providers(r.stdout.clone())
+    } else {
+        s.sync_providers = []
+    }
+}
+
+pub fn refresh_vault(mut s: App) needs { std.sys.Process } {
+    if s.bast_bin.len() == 0u64 { return }
+    let r = bast.vault_status(s.bast_bin.clone())
+    s.vault_loaded = true
+    if r.ok {
+        s.vault_linked = model.parse_vault_linked(r.stdout.clone())
+        s.vault_note = ""
+    } else {
+        s.vault_linked = false
+        s.vault_note = r.stderr.clone()
+    }
+}
+
 pub fn boot(mut s: App) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
     s.booted = true
     s.bast_bin = bast.find_bin()
@@ -204,6 +304,8 @@ pub fn boot(mut s: App) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
         s.bast_version = ""
         s.hosts = []
         s.keys = []
+        s.tunnels = []
+        s.sync_providers = []
         s.doctor = model.empty_doctor()
         set_error(mut s, "bast CLI not found — install it from https://bast.sh or set BASTION_BAST")
         return
@@ -239,6 +341,16 @@ pub fn yes_no(v: bool) -> str {
     if v { "Yes".clone() } else { "No".clone() }
 }
 
+fn clear_dialog(mut s: App) {
+    s.d1 = ""
+    s.d2 = ""
+    s.d3 = ""
+    s.d4 = ""
+    s.d5 = ""
+    s.d6 = ""
+    s.d7 = ""
+}
+
 pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
     let _ = cmds
     match move msg {
@@ -247,9 +359,14 @@ pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
             s.tab = t
             if s.tab is .Keys {
                 if !s.keys_loaded { refresh_keys(mut s) }
+            } else if s.tab is .Tunnels {
+                if !s.tunnels_loaded { refresh_tunnels(mut s) }
+            } else if s.tab is .Sync {
+                if !s.sync_loaded { refresh_sync(mut s) }
+                if !s.vault_loaded { refresh_vault(mut s) }
             } else if s.tab is .Doctor {
                 if !s.doctor_loaded { refresh_doctor(mut s) }
-            } else if !s.hosts_loaded {
+            } else if s.tab is .Hosts && !s.hosts_loaded {
                 refresh_hosts(mut s)
             }
         }
@@ -257,26 +374,29 @@ pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
             if s.tab is .Keys {
                 refresh_keys(mut s)
                 set_ok(mut s, "Refreshed ${s.keys.len()} keys")
+            } else if s.tab is .Tunnels {
+                refresh_tunnels(mut s)
+                set_ok(mut s, "Refreshed ${s.tunnels.len()} tunnels")
+            } else if s.tab is .Sync {
+                refresh_sync(mut s)
+                refresh_vault(mut s)
+                set_ok(mut s, "Refreshed sync and vault status")
             } else if s.tab is .Doctor {
                 refresh_doctor(mut s)
                 set_ok(mut s, "Refreshed doctor")
-            } else {
+            } else if s.tab is .Hosts {
                 refresh_hosts(mut s)
                 set_ok(mut s, "Refreshed ${s.hosts.len()} hosts")
+            } else {
+                set_ok(mut s, "Console is ready")
             }
         }
         .SelectHost(alias) => { s.sel = alias.clone() }
         .SelectKey(name) => { s.sel_key = name.clone() }
+        .SelectTunnel(name) => { s.sel_tunnel = name.clone() }
         .SetQuery(q) => {
             s.query = q.clone()
-            let rows = visible_hosts(s)
-            if rows.len() > 0u64 {
-                let found = false
-                for h in rows {
-                    if h.alias == s.sel { found = true }
-                }
-                if !found { s.sel = rows[0u64].alias.clone() }
-            }
+            ensure_selection(mut s)
         }
         .CycleSort => {
             s.sort = next_sort(s.sort.clone())
@@ -297,6 +417,40 @@ pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
                 }
             }
         }
+        .ToggleHidden => {
+            if find_host(s, s.sel.clone()) is .Some(h) {
+                let target = !h.hidden
+                let r = bast.host_hide(s.bast_bin.clone(), h.alias.clone(), target)
+                if r.ok {
+                    refresh_hosts(mut s)
+                    set_ok(mut s, if target { "Hid ${h.alias}" } else { "Unhid ${h.alias}" })
+                } else {
+                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Could not hide host".clone() })
+                }
+            }
+        }
+        .PromoteHost => {
+            if find_host(s, s.sel.clone()) is .Some(h) {
+                let r = bast.host_promote(s.bast_bin.clone(), h.alias.clone())
+                if r.ok {
+                    refresh_hosts(mut s)
+                    set_ok(mut s, "Promoted ${h.alias} to Bast-managed config")
+                } else {
+                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Could not promote host".clone() })
+                }
+            }
+        }
+        .RemoveKnownHost => {
+            if find_host(s, s.sel.clone()) is .Some(h) {
+                let r = bast.host_known_host_remove(s.bast_bin.clone(), h.alias.clone())
+                if r.ok {
+                    refresh_hosts(mut s)
+                    set_ok(mut s, "Removed known-host entry for ${h.alias}")
+                } else {
+                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Could not remove known-host entry".clone() })
+                }
+            }
+        }
         .Connect => {
             if find_host(s, s.sel.clone()) is .Some(h) {
                 let r = bast.launch_connect(s.bast_bin.clone(), h.alias.clone())
@@ -307,87 +461,36 @@ pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
                 }
             }
         }
+        .ToggleShowHidden => {
+            s.show_hidden = !s.show_hidden
+            refresh_hosts(mut s)
+            set_ok(mut s, if s.show_hidden { "Showing hidden hosts" } else { "Hiding hidden hosts" })
+        }
         .OpenAddHost => {
-            s.f_label = ""
-            s.f_hostname = ""
-            s.f_user = ""
-            s.f_port = ""
-            s.f_group = ""
-            s.f_tags = ""
-            s.f_notes = ""
+            clear_dialog(mut s)
             s.overlay = .AddHost
         }
-        .AddHostLabel(x) => { s.f_label = x.clone() }
-        .AddHostHostname(x) => { s.f_hostname = x.clone() }
-        .AddHostUser(x) => { s.f_user = x.clone() }
-        .AddHostPort(x) => { s.f_port = x.clone() }
-        .AddHostGroup(x) => { s.f_group = x.clone() }
-        .AddHostTags(x) => { s.f_tags = x.clone() }
-        .AddHostNotes(x) => { s.f_notes = x.clone() }
-        .SubmitAddHost => {
-            let label = s.f_label.trim().clone()
-            let hostname = s.f_hostname.trim().clone()
-            if label.len() == 0u64 || hostname.len() == 0u64 {
-                set_error(mut s, "Label and hostname are required")
-            } else {
-                let r = bast.host_add(s.bast_bin.clone(), label.clone(), hostname.clone(), s.f_user.trim().clone(), s.f_port.trim().clone(), s.f_group.trim().clone(), s.f_tags.trim().clone(), s.f_notes.trim().clone())
-                s.overlay = .None
-                if r.ok {
-                    refresh_hosts(mut s)
-                    let alias = alias_for_label(s, label.clone())
-                    if alias.len() > 0u64 { s.sel = alias }
-                    set_ok(mut s, "Added host ${label}")
-                } else {
-                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to add host".clone() })
-                }
+        .OpenEditHost => {
+            if find_host(s, s.sel.clone()) is .Some(h) {
+                clear_dialog(mut s)
+                s.d1 = display_label(h.clone())
+                s.d2 = h.hostname.clone()
+                s.d3 = h.user.clone()
+                s.d4 = h.port.clone()
+                s.d5 = h.group.clone()
+                s.d6 = model.join_tags(h.tags.clone())
+                s.d7 = h.notes.clone()
+                s.overlay = .EditHost
             }
         }
         .OpenDeleteHost => {
-            if s.sel.len() > 0u64 { s.overlay = .ConfirmDelete }
-        }
-        .ConfirmDeleteHost => {
-            let alias = s.sel.clone()
-            s.overlay = .None
-            if alias.len() > 0u64 {
-                let r = bast.host_delete(s.bast_bin.clone(), alias.clone())
-                if r.ok {
-                    let kept: Vec<model.Host> = []
-                    for h in s.hosts {
-                        if h.alias != alias { kept.push(h.clone()) }
-                    }
-                    s.hosts = kept
-                    ensure_selection(mut s)
-                    set_ok(mut s, "Deleted host ${alias}")
-                } else {
-                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to delete host".clone() })
-                }
-            }
+            if s.sel.len() > 0u64 { s.overlay = .ConfirmDeleteHost }
         }
         .OpenGenerateKey => {
-            s.k_name = ""
+            clear_dialog(mut s)
             s.k_algo = 0u8
             s.k_no_pass = true
             s.overlay = .GenerateKey
-        }
-        .GenName(x) => { s.k_name = x.clone() }
-        .GenAlgo(a) => { s.k_algo = a }
-        .GenNoPassphrase(b) => { s.k_no_pass = b }
-        .SubmitGenerateKey => {
-            let name = s.k_name.trim().clone()
-            if name.len() == 0u64 {
-                set_error(mut s, "Key name is required")
-            } else {
-                let algo = if s.k_algo == 1u8 { "rsa".clone() } else { "ed25519".clone() }
-                let r = bast.key_generate(s.bast_bin.clone(), name.clone(), algo, s.k_no_pass)
-                s.overlay = .None
-                if r.ok {
-                    refresh_keys(mut s)
-                    s.sel_key = name.clone()
-                    set_ok(mut s, "Generated key ${name}")
-                } else {
-                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to generate key".clone() })
-                }
-            }
         }
         .ShowPublicKey => {
             if s.sel_key.len() > 0u64 {
@@ -400,6 +503,109 @@ pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
                 }
             }
         }
+        .OpenImportKey => {
+            clear_dialog(mut s)
+            s.overlay = .ImportKey
+        }
+        .OpenKeyComment => {
+            if find_key(s, s.sel_key.clone()) is .Some(k) {
+                clear_dialog(mut s)
+                s.d1 = k.comment.clone()
+                s.overlay = .KeyComment
+            }
+        }
+        .OpenKeyPromote => {
+            if find_key(s, s.sel_key.clone()) is .Some(k) {
+                let r = bast.key_promote(s.bast_bin.clone(), k.name.clone())
+                if r.ok {
+                    refresh_keys(mut s)
+                    set_ok(mut s, "Promoted key ${k.name} into Bast-managed storage")
+                } else {
+                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Could not promote key".clone() })
+                }
+            }
+        }
+        .OpenKeyInstall => {
+            if s.sel_key.len() > 0u64 {
+                clear_dialog(mut s)
+                s.overlay = .KeyInstall
+            }
+        }
+        .OpenKeyExport => {
+            if s.sel_key.len() > 0u64 {
+                clear_dialog(mut s)
+                s.overlay = .KeyExport
+            }
+        }
+        .OpenDeleteKey => {
+            if s.sel_key.len() > 0u64 { s.overlay = .ConfirmDeleteKey }
+        }
+        .OpenAddTunnel => {
+            clear_dialog(mut s)
+            s.d3 = "local".clone()
+            s.overlay = .AddTunnel
+        }
+        .TunnelOpen(name) => {
+            let r = bast.tunnel_open(s.bast_bin.clone(), name.clone())
+            if r.ok {
+                refresh_tunnels(mut s)
+                set_ok(mut s, "Opened tunnel ${name}")
+            } else {
+                set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Could not open tunnel".clone() })
+            }
+        }
+        .TunnelClose(name) => {
+            let r = bast.tunnel_close(s.bast_bin.clone(), name.clone())
+            if r.ok {
+                refresh_tunnels(mut s)
+                set_ok(mut s, "Closed tunnel ${name}")
+            } else {
+                set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Could not close tunnel".clone() })
+            }
+        }
+        .TunnelRemove(name) => {
+            clear_dialog(mut s)
+            s.d1 = name.clone()
+            s.overlay = .ConfirmRemoveTunnel
+        }
+        .VaultPush => {
+            let r = bast.vault_push(s.bast_bin.clone())
+            refresh_vault(mut s)
+            if r.ok {
+                set_ok(mut s, "Pushed vault changes")
+            } else {
+                set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Vault push failed".clone() })
+            }
+        }
+        .VaultPull => {
+            let r = bast.vault_pull(s.bast_bin.clone())
+            refresh_vault(mut s)
+            if r.ok {
+                refresh_hosts(mut s)
+                refresh_keys(mut s)
+                set_ok(mut s, "Pulled vault changes")
+            } else {
+                set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Vault pull failed".clone() })
+            }
+        }
+        .VaultLogout => {
+            let r = bast.vault_logout(s.bast_bin.clone())
+            refresh_vault(mut s)
+            if r.ok {
+                set_ok(mut s, "Logged out of vault")
+            } else {
+                set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Vault logout failed".clone() })
+            }
+        }
+        .SyncNow(provider) => {
+            let r = bast.sync_now(s.bast_bin.clone(), provider.clone())
+            if r.ok {
+                refresh_sync(mut s)
+                set_ok(mut s, "Synced ${provider}")
+            } else {
+                set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Sync failed for ${provider}".clone() })
+            }
+        }
         .RunDoctorFix => {
             let r = bast.doctor(s.bast_bin.clone(), true)
             refresh_doctor(mut s)
@@ -407,6 +613,195 @@ pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
                 set_ok(mut s, "Applied doctor fixes")
             } else {
                 set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Doctor fix failed".clone() })
+            }
+        }
+        .ConsoleInput(x) => { s.console_input = x.clone() }
+        .ConsoleRun => {
+            let line = s.console_input.trim().clone()
+            let r = bast.run_console(s.bast_bin.clone(), line.clone())
+            s.console_ok = r.ok
+            if r.ok {
+                s.console_output = if r.stdout.len() > 0u64 { r.stdout.clone() } else { "(ok, no output)".clone() }
+            } else {
+                let detail = if r.stderr.len() > 0u64 { r.stderr.clone() } else if r.stdout.len() > 0u64 { r.stdout.clone() } else { "command failed".clone() }
+                s.console_output = detail.clone()
+            }
+            set_ok(mut s, if r.ok { "Ran: ${line}" } else { "Command failed: ${line}" })
+            if !r.ok { s.status_error = true }
+        }
+        .D1(x) => { s.d1 = x.clone() }
+        .D2(x) => { s.d2 = x.clone() }
+        .D3(x) => { s.d3 = x.clone() }
+        .D4(x) => { s.d4 = x.clone() }
+        .D5(x) => { s.d5 = x.clone() }
+        .D6(x) => { s.d6 = x.clone() }
+        .D7(x) => { s.d7 = x.clone() }
+        .GenAlgo(a) => { s.k_algo = a }
+        .GenNoPassphrase(b) => { s.k_no_pass = b }
+        .SubmitDialog => {
+            let ov = s.overlay
+            if ov is .AddHost {
+                let label = s.d1.trim().clone()
+                let hostname = s.d2.trim().clone()
+                if label.len() == 0u64 || hostname.len() == 0u64 {
+                    set_error(mut s, "Label and hostname are required")
+                } else {
+                    let r = bast.host_add(s.bast_bin.clone(), label.clone(), hostname.clone(), s.d3.trim().clone(), s.d4.trim().clone(), s.d5.trim().clone(), s.d6.trim().clone(), s.d7.trim().clone())
+                    s.overlay = .None
+                    if r.ok {
+                        refresh_hosts(mut s)
+                        let alias = alias_for_label(s, label.clone())
+                        if alias.len() > 0u64 { s.sel = alias }
+                        set_ok(mut s, "Added host ${label}")
+                    } else {
+                        set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to add host".clone() })
+                    }
+                }
+            } else if ov is .EditHost {
+                let alias = s.sel.clone()
+                let r = bast.host_edit(s.bast_bin.clone(), alias.clone(), s.d1.trim().clone(), s.d2.trim().clone(), s.d3.trim().clone(), s.d4.trim().clone(), s.d5.trim().clone(), s.d6.trim().clone(), s.d7.trim().clone())
+                s.overlay = .None
+                if r.ok {
+                    refresh_hosts(mut s)
+                    set_ok(mut s, "Updated host ${alias}")
+                } else {
+                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to update host".clone() })
+                }
+            } else if ov is .GenerateKey {
+                let name = s.d1.trim().clone()
+                if name.len() == 0u64 {
+                    set_error(mut s, "Key name is required")
+                } else {
+                    let algo = if s.k_algo == 1u8 { "rsa".clone() } else { "ed25519".clone() }
+                    let r = bast.key_generate(s.bast_bin.clone(), name.clone(), algo, s.k_no_pass)
+                    s.overlay = .None
+                    if r.ok {
+                        refresh_keys(mut s)
+                        s.sel_key = name.clone()
+                        set_ok(mut s, "Generated key ${name}")
+                    } else {
+                        set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to generate key".clone() })
+                    }
+                }
+            } else if ov is .ImportKey {
+                let name = s.d1.trim().clone()
+                let private = s.d2.trim().clone()
+                if private.len() == 0u64 {
+                    set_error(mut s, "Private key path is required")
+                } else {
+                    let r = bast.key_import(s.bast_bin.clone(), name.clone(), private.clone(), s.d3.trim().clone())
+                    s.overlay = .None
+                    if r.ok {
+                        refresh_keys(mut s)
+                        if name.len() > 0u64 { s.sel_key = name }
+                        set_ok(mut s, "Imported key ${private}")
+                    } else {
+                        set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to import key".clone() })
+                    }
+                }
+            } else if ov is .KeyComment {
+                let name = s.sel_key.clone()
+                let r = bast.key_comment(s.bast_bin.clone(), name.clone(), s.d1.trim().clone())
+                s.overlay = .None
+                if r.ok {
+                    refresh_keys(mut s)
+                    set_ok(mut s, "Updated comment for ${name}")
+                } else {
+                    set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to update key comment".clone() })
+                }
+            } else if ov is .KeyInstall {
+                let name = s.sel_key.clone()
+                let host = s.d1.trim().clone()
+                if host.len() == 0u64 {
+                    set_error(mut s, "Host alias is required")
+                } else {
+                    let r = bast.key_install(s.bast_bin.clone(), name.clone(), host.clone())
+                    s.overlay = .None
+                    if r.ok {
+                        refresh_keys(mut s)
+                        set_ok(mut s, "Installed key ${name} on ${host}")
+                    } else {
+                        set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to install key".clone() })
+                    }
+                }
+            } else if ov is .KeyExport {
+                let name = s.sel_key.clone()
+                let dir = s.d1.trim().clone()
+                if dir.len() == 0u64 {
+                    set_error(mut s, "Directory is required")
+                } else {
+                    let r = bast.key_export(s.bast_bin.clone(), name.clone(), dir.clone())
+                    s.overlay = .None
+                    if r.ok {
+                        set_ok(mut s, "Exported key ${name} to ${dir}")
+                    } else {
+                        set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to export key".clone() })
+                    }
+                }
+            } else if ov is .AddTunnel {
+                let name = s.d1.trim().clone()
+                let host = s.d2.trim().clone()
+                let mode = s.d3.trim().clone()
+                if name.len() == 0u64 || host.len() == 0u64 {
+                    set_error(mut s, "Name and host are required")
+                } else {
+                    let m = if mode.len() == 0u64 { "local".clone() } else { mode }
+                    let r = bast.tunnel_add(s.bast_bin.clone(), name.clone(), host.clone(), m, s.d4.trim().clone(), s.d5.trim().clone(), s.d6.trim().clone())
+                    s.overlay = .None
+                    if r.ok {
+                        refresh_tunnels(mut s)
+                        s.sel_tunnel = name.clone()
+                        set_ok(mut s, "Added tunnel ${name}")
+                    } else {
+                        set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to add tunnel".clone() })
+                    }
+                }
+            } else if ov is .ConfirmDeleteHost {
+                let alias = s.sel.clone()
+                s.overlay = .None
+                if alias.len() > 0u64 {
+                    let r = bast.host_delete(s.bast_bin.clone(), alias.clone())
+                    if r.ok {
+                        let kept: Vec<model.Host> = []
+                        for h in s.hosts {
+                            if h.alias != alias { kept.push(h.clone()) }
+                        }
+                        s.hosts = kept
+                        ensure_selection(mut s)
+                        set_ok(mut s, "Deleted host ${alias}")
+                    } else {
+                        set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to delete host".clone() })
+                    }
+                }
+            } else if ov is .ConfirmDeleteKey {
+                let name = s.sel_key.clone()
+                s.overlay = .None
+                if name.len() > 0u64 {
+                    let r = bast.key_delete(s.bast_bin.clone(), name.clone())
+                    if r.ok {
+                        let kept: Vec<model.Key> = []
+                        for k in s.keys {
+                            if k.name != name { kept.push(k.clone()) }
+                        }
+                        s.keys = kept
+                        ensure_key_selection(mut s)
+                        set_ok(mut s, "Deleted key ${name}")
+                    } else {
+                        set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to delete key".clone() })
+                    }
+                }
+            } else if ov is .ConfirmRemoveTunnel {
+                let name = s.d1.clone()
+                s.overlay = .None
+                if name.len() > 0u64 {
+                    let r = bast.tunnel_remove(s.bast_bin.clone(), name.clone())
+                    if r.ok {
+                        refresh_tunnels(mut s)
+                        set_ok(mut s, "Removed tunnel ${name}")
+                    } else {
+                        set_error(mut s, if r.stderr.len() > 0u64 { r.stderr.clone() } else { "Failed to remove tunnel".clone() })
+                    }
+                }
             }
         }
         .CloseOverlay => { s.overlay = .None }

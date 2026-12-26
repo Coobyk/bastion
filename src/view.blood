@@ -93,7 +93,10 @@ fn draw_header(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
         v.spacer("gap", .Fixed(6.0), .Fixed(1.0))
         header_tab(mut v, "tab-hosts", "[1] Hosts", p, s.tab is .Hosts, .SetTab(.Hosts))
         header_tab(mut v, "tab-keys", "[2] Keys", p, s.tab is .Keys, .SetTab(.Keys))
-        header_tab(mut v, "tab-doctor", "[3] Doctor", p, s.tab is .Doctor, .SetTab(.Doctor))
+        header_tab(mut v, "tab-tunnels", "[3] Tunnels", p, s.tab is .Tunnels, .SetTab(.Tunnels))
+        header_tab(mut v, "tab-sync", "[4] Sync", p, s.tab is .Sync, .SetTab(.Sync))
+        header_tab(mut v, "tab-doctor", "[5] Doctor", p, s.tab is .Doctor, .SetTab(.Doctor))
+        header_tab(mut v, "tab-console", "[6] Console", p, s.tab is .Console, .SetTab(.Console))
         v.spacer("grow", .Fill, .Fixed(1.0))
         quiet_button(mut v, "refresh-top", "r refresh", p, .Refresh)
         if s.bast_version.len() > 0u64 {
@@ -113,7 +116,7 @@ fn draw_footer(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
             v.text("status", s.status.clone(), msg_st)
         }
         v.spacer("grow", .Fill, .Fixed(1.0))
-        v.text("hints", "${s.hosts.len()} hosts · ${s.keys.len()} keys", meta_st)
+        v.text("hints", "${s.hosts.len()} hosts · ${s.keys.len()} keys · ${s.tunnels.len()} tunnels", meta_st)
     })
 }
 
@@ -121,13 +124,13 @@ fn draw_hosts(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
     let rows = visible_hosts(s)
     let field_st = v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(8.0, 5.0) })
     let fspec = ui.FieldSpec { style: field_st, font: .Some(mono(12.5)) }
-    let muted_small = text_style(mut v, p.muted, 11.5)
     let empty_st = text_style(mut v, p.muted, 12.5)
     v.row("hosts-view", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
         v.col("hosts-list-pane", ui.Box { w: .Fixed(430.0), h: .Fill, gap: 6.0, pad: ui.Insets.all(10.0) }, |mut v| {
             v.field("host-search", "filter", s.query.clone(), fspec, |move x| .SetQuery(x))
-            v.row("list-meta", ui.Box { gap: 8.0, h: .Fixed(22.0), align: .Center }, |mut v| {
-                v.text("sort", "sort: ${sort_label(s.sort.clone())}", muted_small)
+            v.row("list-meta", ui.Box { gap: 2.0, h: .Fixed(24.0), align: .Center }, |mut v| {
+                link_button(mut v, "sort-btn", "sort: ${sort_label(s.sort.clone())}", p, .CycleSort)
+                link_button(mut v, "hidden-btn", if s.show_hidden { "hidden: on" } else { "hidden: off" }, p, .ToggleShowHidden)
                 v.spacer("g", .Fill, .Fixed(1.0))
                 link_button(mut v, "add", "+ add host", p, .OpenAddHost)
             })
@@ -147,9 +150,8 @@ fn draw_hosts(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
                         v.on_click(.SelectHost(h.alias.clone()))
                         v.row("top", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
                             v.text("label", display_label(h.clone()), label_st)
-                            if h.favorite {
-                                v.text("star", "★", star_st)
-                            }
+                            if h.favorite { v.text("star", "★", star_st) }
+                            if h.hidden { v.text("hid", "hidden", dest_st) }
                         })
                         v.text("dest", "  ${model.host_summary(h.clone())}", dest_st)
                     })
@@ -167,8 +169,18 @@ fn draw_hosts(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
                 v.text("summary", "${model.host_summary(h.clone())}  ·  ${known}", summary_st)
                 v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
                     primary_button(mut v, "connect-btn", "Connect", p, .Connect)
+                    link_button(mut v, "edit-btn", "Edit", p, .OpenEditHost)
                     link_button(mut v, "fav-btn", if h.favorite { "Unfavorite" } else { "Favorite" }, p, .ToggleFavorite)
                     danger_button(mut v, "delete-btn", "Delete", p, .OpenDeleteHost)
+                })
+                v.row("actions2", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    link_button(mut v, "hide-btn", if h.hidden { "Unhide" } else { "Hide" }, p, .ToggleHidden)
+                    if !h.managed {
+                        link_button(mut v, "promote-btn", "Promote to Bast managed", p, .PromoteHost)
+                    }
+                    if h.knownHost {
+                        link_button(mut v, "forget-btn", "Forget known host", p, .RemoveKnownHost)
+                    }
                 })
                 v.text("sec-access", "Access", sec_st)
                 v.rect("sep", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
@@ -184,7 +196,6 @@ fn draw_hosts(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
                     kv_row(mut v, "env", "Environment", h.environment.clone(), p)
                     kv_row(mut v, "notes", "Notes", h.notes.clone(), p)
                     kv_row(mut v, "source", "Source", h.source.clone(), p)
-                    kv_row(mut v, "known", "Known host", yes_no(h.knownHost), p)
                     kv_row(mut v, "managed", "Managed", yes_no(h.managed), p)
                     kv_row(mut v, "synced", "Synced", yes_no(h.synced), p)
                     kv_row(mut v, "connections", "Used", if h.connectionCount > 0u64 { "${h.connectionCount}×" } else { "".clone() }, p)
@@ -202,10 +213,11 @@ fn draw_keys(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
     let empty_st = text_style(mut v, p.muted, 12.5)
     v.row("keys-view", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
         v.col("keys-list-pane", ui.Box { w: .Fixed(430.0), h: .Fill, gap: 6.0, pad: ui.Insets.all(10.0) }, |mut v| {
-            v.row("keys-head", ui.Box { gap: 8.0, h: .Fixed(22.0), align: .Center }, |mut v| {
+            v.row("keys-head", ui.Box { gap: 4.0, h: .Fixed(24.0), align: .Center }, |mut v| {
                 v.text("sec", "keys", title_st)
                 v.spacer("g", .Fill, .Fixed(1.0))
                 link_button(mut v, "gen-key", "+ generate", p, .OpenGenerateKey)
+                link_button(mut v, "imp-key", "+ import", p, .OpenImportKey)
             })
             v.scroll("keys-scroll", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
                 if s.keys.len() == 0u64 {
@@ -220,11 +232,7 @@ fn draw_keys(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
                     let off_st = text_style(mut v, p.muted, 12.0)
                     v.row_ix(i, ui.Box { style: row_st, gap: 6.0, h: .Hug, align: .Center }, |mut v| {
                         v.on_click(.SelectKey(k.name.clone()))
-                        if k.inAgent {
-                            v.text("mark", "●", mark_st)
-                        } else {
-                            v.text("mark", " ", off_st)
-                        }
+                        if k.inAgent { v.text("mark", "●", mark_st) } else { v.text("mark", " ", off_st) }
                         v.text("nm", k.name.clone(), nm_st)
                     })
                 }
@@ -241,8 +249,17 @@ fn draw_keys(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
                 v.text("name", k.name.clone(), name_st)
                 v.text("summary", "${k.algorithm}  ·  ${owner}${agent}", summary_st)
                 v.text("fingerprint", k.fingerprint.clone(), fp_st)
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                v.row("actions", ui.Box { gap: 4.0, h: .Hug, align: .Center }, |mut v| {
                     primary_button(mut v, "pub-btn", "Show public key", p, .ShowPublicKey)
+                    link_button(mut v, "comment-btn", "Comment", p, .OpenKeyComment)
+                    link_button(mut v, "install-btn", "Install on host", p, .OpenKeyInstall)
+                })
+                v.row("actions2", ui.Box { gap: 4.0, h: .Hug, align: .Center }, |mut v| {
+                    link_button(mut v, "export-btn", "Export", p, .OpenKeyExport)
+                    if !k.managed {
+                        link_button(mut v, "promote-key", "Promote to Bast managed", p, .OpenKeyPromote)
+                    }
+                    danger_button(mut v, "del-key", "Delete", p, .OpenDeleteKey)
                 })
                 v.rect("sep", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
                 v.scroll("key-scroll", ui.Box { h: .Fill, w: .Fill, gap: 4.0 }, |mut v| {
@@ -255,6 +272,118 @@ fn draw_keys(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
                 })
             } else {
                 v.text("hint", "  Select a key to see its details.", empty_st)
+            }
+        })
+    })
+}
+
+fn draw_tunnels(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
+    let empty_st = text_style(mut v, p.muted, 12.5)
+    v.row("tunnels-view", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
+        v.col("tunnels-list-pane", ui.Box { w: .Fixed(430.0), h: .Fill, gap: 6.0, pad: ui.Insets.all(10.0) }, |mut v| {
+            v.row("tunnels-head", ui.Box { gap: 4.0, h: .Fixed(24.0), align: .Center }, |mut v| {
+                v.spacer("g", .Fill, .Fixed(1.0))
+                link_button(mut v, "add-tunnel", "+ add tunnel", p, .OpenAddTunnel)
+            })
+            v.scroll("tunnels-scroll", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
+                if s.tunnels.len() == 0u64 {
+                    v.text("empty", "  No tunnels configured.", empty_st)
+                }
+                for i in 0..s.tunnels.len() {
+                    let t = s.tunnels[i].clone()
+                    let selected = t.name == s.sel_tunnel
+                    let row_st = v.style(ui.Style { bg: .Some(if selected { p.surface } else { p.bg }), hover_bg: .Some(p.surface), pad: ui.Insets.xy(8.0, 4.0) })
+                    let nm_st = text_style(mut v, if selected { p.primary } else { p.text }, 13.0)
+                    let sub_st = text_style(mut v, p.muted, 11.5)
+                    let running = t.state == "running"
+                    let mark_st = text_style(mut v, if running { p.ok } else { p.muted }, 12.0)
+                    v.col_ix(i, ui.Box { style: row_st, h: .Hug, gap: 0.0 }, |mut v| {
+                        v.on_click(.SelectTunnel(t.name.clone()))
+                        v.row("top", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                            v.text("mark", if running { "●" } else { "○" }, mark_st)
+                            v.text("nm", t.name.clone(), nm_st)
+                        })
+                        v.text("sub", "  ${t.host} · ${t.mode}", sub_st)
+                    })
+                }
+            })
+        })
+        v.rect("rule-v", ui.Box { w: .Fixed(1.0), h: .Fill, style: v.style(ui.Style { bg: .Some(p.border) }) })
+        v.col("tunnel-detail", ui.Box { h: .Fill, w: .Fill, gap: 6.0, pad: ui.Insets.all(14.0) }, |mut v| {
+            if find_tunnel(s, s.sel_tunnel.clone()) is .Some(t) {
+                let name_st = text_style(mut v, p.primary, 16.0)
+                let summary_st = text_style(mut v, p.muted, 12.0)
+                v.text("name", t.name.clone(), name_st)
+                v.text("summary", "${t.host}  ·  ${t.mode}  ·  ${t.state}", summary_st)
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    primary_button(mut v, "open-tunnel", "Open", p, .TunnelOpen(t.name.clone()))
+                    link_button(mut v, "close-tunnel", "Close", p, .TunnelClose(t.name.clone()))
+                    danger_button(mut v, "rm-tunnel", "Remove", p, .TunnelRemove(t.name.clone()))
+                })
+                v.rect("sep", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
+                v.scroll("tunnel-scroll", ui.Box { h: .Fill, w: .Fill, gap: 4.0 }, |mut v| {
+                    kv_row(mut v, "host", "Host", t.host.clone(), p)
+                    kv_row(mut v, "mode", "Mode", t.mode.clone(), p)
+                    kv_row(mut v, "local", "Local", t.local.clone(), p)
+                    kv_row(mut v, "remote", "Remote", t.remote.clone(), p)
+                    kv_row(mut v, "group", "Group", t.group.clone(), p)
+                    kv_row(mut v, "state", "State", t.state.clone(), p)
+                })
+            } else {
+                v.text("hint", "  Select a tunnel to see its details.", empty_st)
+            }
+        })
+    })
+}
+
+fn draw_sync(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
+    let title_st = text_style(mut v, p.primary, 16.0)
+    let txt_st = text_style(mut v, p.text, 12.5)
+    let muted_st = text_style(mut v, p.muted, 11.5)
+    let ok_st = text_style(mut v, p.ok, 12.0)
+    v.col("sync-view", ui.Box { h: .Fill, w: .Fill, gap: 8.0, pad: ui.Insets.all(14.0) }, |mut v| {
+        v.scroll("sync-scroll", ui.Box { h: .Fill, w: .Fill, gap: 6.0 }, |mut v| {
+            v.text("vault-title", "Vault", title_st)
+            v.row("vault-row", ui.Box { gap: 8.0, h: .Hug, align: .Center }, |mut v| {
+                if s.vault_linked {
+                    v.text("vault-state", "● linked", ok_st)
+                } else {
+                    v.text("vault-state", "○ not linked", muted_st)
+                }
+                v.spacer("g", .Fill, .Fixed(1.0))
+                if s.vault_linked {
+                    link_button(mut v, "vault-push", "Push", p, .VaultPush)
+                    link_button(mut v, "vault-pull", "Pull", p, .VaultPull)
+                    quiet_button(mut v, "vault-logout", "Logout", p, .VaultLogout)
+                }
+            })
+            if s.vault_note.len() > 0u64 {
+                v.text("vault-note", "  ${s.vault_note}", muted_st)
+            }
+            v.text("vault-hint", "  use the Console tab to run `vault login` for this machine", muted_st)
+            v.rect("sep", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
+            v.text("cloud-title", "Cloud sync", title_st)
+            if s.sync_providers.len() == 0u64 {
+                v.text("cloud-none", "  no sync providers reported", muted_st)
+            }
+            for i in 0..s.sync_providers.len() {
+                let sp = s.sync_providers[i].clone()
+                let dot_st = text_style(mut v, if sp.enabled { p.ok } else { p.muted }, 12.0)
+                v.col_ix(i, ui.Box { h: .Hug, gap: 0.0, pad: ui.Insets.xy(6.0, 4.0) }, |mut v| {
+                    v.row("row", ui.Box { gap: 8.0, h: .Hug, align: .Center }, |mut v| {
+                        v.text("dot", if sp.enabled { "●" } else { "○" }, dot_st)
+                        v.text("name", sp.name.clone(), txt_st)
+                        let st = if sp.enabled { if sp.auto_sync { "enabled · auto" } else { "enabled" } } else { "not configured" }
+                        v.text("state", st, muted_st)
+                        v.spacer("g", .Fill, .Fixed(1.0))
+                        if sp.enabled {
+                            link_button(mut v, "sync-btn", "sync", p, .SyncNow(sp.name.clone()))
+                        }
+                    })
+                    if sp.error.len() > 0u64 {
+                        v.text("error", "  ${sp.error}", muted_st)
+                    }
+                })
             }
         })
     })
@@ -301,28 +430,63 @@ fn draw_doctor(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
                         v.text("dot", "●", sev_st)
                         v.text("sev", "[${severity_label(f.severity.clone())}]", sev_st)
                         v.text("title", f.title.clone(), title_st)
-                        if f.fixable {
-                            v.text("fixable", "· fixable", fix_st)
-                        }
+                        if f.fixable { v.text("fixable", "· fixable", fix_st) }
                         v.spacer("g", .Fill, .Fixed(1.0))
-                        if f.category.len() > 0u64 {
-                            v.text("cat", f.category.clone(), body_st)
-                        }
+                        if f.category.len() > 0u64 { v.text("cat", f.category.clone(), body_st) }
                     })
-                    if f.detail.len() > 0u64 {
-                        v.text("detail", "  ${f.detail}", body_st)
-                    }
+                    if f.detail.len() > 0u64 { v.text("detail", "  ${f.detail}", body_st) }
                     if f.path.len() > 0u64 || f.host.len() > 0u64 {
                         let target = if f.host.len() > 0u64 { "  ${f.host}  ·  ${f.path}" } else { "  ${f.path}" }
                         v.text("target", target, body_st)
                     }
-                    if f.fix.len() > 0u64 {
-                        v.text("fix", "  fix: ${f.fix}", fix_st)
-                    }
+                    if f.fix.len() > 0u64 { v.text("fix", "  fix: ${f.fix}", fix_st) }
                 })
             }
         })
     })
+}
+
+fn draw_console(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
+    let title_st = text_style(mut v, p.primary, 16.0)
+    let hint_st = text_style(mut v, p.muted, 11.5)
+    let field_st = v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(8.0, 5.0) })
+    let fspec = ui.FieldSpec { style: field_st, font: .Some(mono(12.5)) }
+    let out_st = text_style(mut v, if s.console_ok { p.text } else { p.danger }, 12.0)
+    v.col("console-view", ui.Box { h: .Fill, w: .Fill, gap: 8.0, pad: ui.Insets.all(14.0) }, |mut v| {
+        v.row("console-head", ui.Box { gap: 10.0, h: .Fixed(26.0), align: .Center }, |mut v| {
+            v.text("t", "Console", title_st)
+            v.text("hint", "any bast command, e.g. hosts list --json · keys show prod · vault login · rdp list", hint_st)
+        })
+        v.row("console-input-row", ui.Box { gap: 8.0, h: .Hug, align: .End }, |mut v| {
+            v.col("input-wrap", ui.Box { w: .Fill, h: .Hug }, |mut v| {
+                v.field("console-input", "bast", s.console_input.clone(), fspec, |move x| .ConsoleInput(x))
+            })
+            primary_button(mut v, "console-run", "Run", p, .ConsoleRun)
+        })
+        v.scroll("console-scroll", ui.Box { h: .Fill, w: .Fill, gap: 4.0, pad: ui.Insets.all(10.0), style: v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.border) }) }, |mut v| {
+            let text = if s.console_output.len() > 0u64 { s.console_output.clone() } else { "(no output yet)" }
+            v.text("out", text, out_st)
+        })
+    })
+}
+
+fn dialog_submit_label(ov: Overlay) -> str {
+    if ov is .AddHost { return "Add host".clone() }
+    if ov is .EditHost { return "Save".clone() }
+    if ov is .GenerateKey { return "Generate".clone() }
+    if ov is .ImportKey { return "Import".clone() }
+    if ov is .KeyComment { return "Save".clone() }
+    if ov is .KeyInstall { return "Install".clone() }
+    if ov is .KeyExport { return "Export".clone() }
+    if ov is .AddTunnel { return "Add tunnel".clone() }
+    if ov is .ConfirmDeleteHost { return "Delete".clone() }
+    if ov is .ConfirmDeleteKey { return "Delete".clone() }
+    if ov is .ConfirmRemoveTunnel { return "Remove".clone() }
+    "OK".clone()
+}
+
+fn is_danger_dialog(ov: Overlay) -> bool {
+    ov is .ConfirmDeleteHost || ov is .ConfirmDeleteKey || ov is .ConfirmRemoveTunnel
 }
 
 fn draw_overlay(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
@@ -334,68 +498,157 @@ fn draw_overlay(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
     let field_st = v.style(ui.Style { bg: .Some(p.bg), border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(8.0, 5.0) })
     let fspec = ui.FieldSpec { style: field_st, font: .Some(mono(12.5)) }
     let mono_st = text_style(mut v, p.text, 12.0)
+    let ov = s.overlay
     v.col("overlay", ui.Box { h: .Fill, w: .Fill, align: .Center, justify: .Center, pad: ui.Insets.all(28.0), style: scrim }, |mut v| {
-        if s.overlay is .AddHost {
-            v.col("add-card", ui.Box { w: .Fixed(460.0), style: card, gap: 8.0 }, |mut v| {
-                v.text("title", "add host", title_st)
-                v.text("hint", "adds a host to the Bast-managed SSH config", hint_st)
-                v.field("f-label", "label", s.f_label.clone(), fspec, |move x| .AddHostLabel(x))
-                v.field("f-host", "hostname", s.f_hostname.clone(), fspec, |move x| .AddHostHostname(x))
+        if ov is .AddHost || ov is .EditHost {
+            let editing = ov is .EditHost
+            v.col("host-card", ui.Box { w: .Fixed(460.0), style: card, gap: 8.0 }, |mut v| {
+                v.text("title", if editing { "edit host — ${s.sel}" } else { "add host" }, title_st)
+                v.text("hint", if editing { "changes are applied as a patch to the SSH config" } else { "adds a host to the Bast-managed SSH config" }, hint_st)
+                v.field("f1", "label", s.d1.clone(), fspec, |move x| .D1(x))
+                v.field("f2", "hostname", s.d2.clone(), fspec, |move x| .D2(x))
                 v.row("row-up", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
                     v.col("c-user", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        v.field("f-user", "user", s.f_user.clone(), fspec, |move x| .AddHostUser(x))
+                        v.field("f3", "user", s.d3.clone(), fspec, |move x| .D3(x))
                     })
                     v.col("c-port", ui.Box { w: .Fixed(120.0), h: .Hug }, |mut v| {
-                        v.field("f-port", "port", s.f_port.clone(), fspec, |move x| .AddHostPort(x))
+                        v.field("f4", "port", s.d4.clone(), fspec, |move x| .D4(x))
                     })
                 })
                 v.row("row-gt", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
                     v.col("c-group", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        v.field("f-group", "group", s.f_group.clone(), fspec, |move x| .AddHostGroup(x))
+                        v.field("f5", "group", s.d5.clone(), fspec, |move x| .D5(x))
                     })
                     v.col("c-tags", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        v.field("f-tags", "tags (comma separated)", s.f_tags.clone(), fspec, |move x| .AddHostTags(x))
+                        v.field("f6", "tags (comma separated)", s.d6.clone(), fspec, |move x| .D6(x))
                     })
                 })
-                v.field("f-notes", "notes", s.f_notes.clone(), fspec, |move x| .AddHostNotes(x))
-                v.row("add-actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    primary_button(mut v, "add-submit", "Add host", p, .SubmitAddHost)
-                    quiet_button(mut v, "add-cancel", "Cancel", p, .CloseOverlay)
+                v.field("f7", "notes", s.d7.clone(), fspec, |move x| .D7(x))
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
+                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
                 })
             })
-        } else if s.overlay is .GenerateKey {
+        } else if ov is .GenerateKey {
             v.col("key-card", ui.Box { w: .Fixed(420.0), style: card, gap: 8.0 }, |mut v| {
                 v.text("title", "generate ssh key", title_st)
                 v.text("hint", "creates an OpenSSH keypair in Bast's managed keys directory", hint_st)
-                v.field("k-name", "key name", s.k_name.clone(), fspec, |move x| .GenName(x))
+                v.field("f1", "key name", s.d1.clone(), fspec, |move x| .D1(x))
                 v.row("algo-row", ui.Box { gap: 8.0, h: .Hug, align: .Center }, |mut v| {
                     v.text("algo-lbl", "algorithm", label_st)
                     header_tab(mut v, "algo-ed", "ed25519", p, s.k_algo == 0u8, .GenAlgo(0u8))
                     header_tab(mut v, "algo-rsa", "rsa", p, s.k_algo == 1u8, .GenAlgo(1u8))
                 })
-                v.toggle_on("k-nopass", "No passphrase", s.k_no_pass, |b| .GenNoPassphrase(b))
-                v.row("key-actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    primary_button(mut v, "key-submit", "Generate", p, .SubmitGenerateKey)
-                    quiet_button(mut v, "key-cancel", "Cancel", p, .CloseOverlay)
+                v.toggle_on("nopass", "No passphrase", s.k_no_pass, |b| .GenNoPassphrase(b))
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
+                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
                 })
             })
-        } else if s.overlay is .ConfirmDelete {
+        } else if ov is .ImportKey {
+            v.col("imp-card", ui.Box { w: .Fixed(440.0), style: card, gap: 8.0 }, |mut v| {
+                v.text("title", "import ssh key", title_st)
+                v.text("hint", "import an existing private key from a file path", hint_st)
+                v.field("f1", "name (optional)", s.d1.clone(), fspec, |move x| .D1(x))
+                v.field("f2", "private key path", s.d2.clone(), fspec, |move x| .D2(x))
+                v.field("f3", "comment (optional)", s.d3.clone(), fspec, |move x| .D3(x))
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
+                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
+                })
+            })
+        } else if ov is .KeyComment {
+            v.col("com-card", ui.Box { w: .Fixed(420.0), style: card, gap: 8.0 }, |mut v| {
+                v.text("title", "key comment — ${s.sel_key}", title_st)
+                v.text("hint", "an empty comment clears the comment on the public key", hint_st)
+                v.field("f1", "comment", s.d1.clone(), fspec, |move x| .D1(x))
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
+                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
+                })
+            })
+        } else if ov is .KeyInstall {
+            v.col("ins-card", ui.Box { w: .Fixed(420.0), style: card, gap: 8.0 }, |mut v| {
+                v.text("title", "install key — ${s.sel_key}", title_st)
+                v.text("hint", "pushes the public key to the host's ~/.ssh/authorized_keys", hint_st)
+                v.field("f1", "host alias", s.d1.clone(), fspec, |move x| .D1(x))
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
+                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
+                })
+            })
+        } else if ov is .KeyExport {
+            v.col("exp-card", ui.Box { w: .Fixed(420.0), style: card, gap: 8.0 }, |mut v| {
+                v.text("title", "export key — ${s.sel_key}", title_st)
+                v.text("hint", "copies the public and private key files to a directory", hint_st)
+                v.field("f1", "directory", s.d1.clone(), fspec, |move x| .D1(x))
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
+                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
+                })
+            })
+        } else if ov is .AddTunnel {
+            v.col("tun-card", ui.Box { w: .Fixed(460.0), style: card, gap: 8.0 }, |mut v| {
+                v.text("title", "add tunnel", title_st)
+                v.text("hint", "named local/remote/socks forward through a host", hint_st)
+                v.field("f1", "name", s.d1.clone(), fspec, |move x| .D1(x))
+                v.row("tun-r1", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
+                    v.col("c-host", ui.Box { w: .Fill, h: .Hug }, |mut v| {
+                        v.field("f2", "host alias", s.d2.clone(), fspec, |move x| .D2(x))
+                    })
+                    v.col("c-mode", ui.Box { w: .Fill, h: .Hug }, |mut v| {
+                        v.field("f3", "mode (local/remote/socks)", s.d3.clone(), fspec, |move x| .D3(x))
+                    })
+                })
+                v.row("tun-r2", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
+                    v.col("c-local", ui.Box { w: .Fill, h: .Hug }, |mut v| {
+                        v.field("f4", "local", s.d4.clone(), fspec, |move x| .D4(x))
+                    })
+                    v.col("c-remote", ui.Box { w: .Fill, h: .Hug }, |mut v| {
+                        v.field("f5", "remote", s.d5.clone(), fspec, |move x| .D5(x))
+                    })
+                })
+                v.field("f6", "group (optional)", s.d6.clone(), fspec, |move x| .D6(x))
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
+                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
+                })
+            })
+        } else if ov is .ConfirmDeleteHost {
             v.col("del-card", ui.Box { w: .Fixed(400.0), style: card, gap: 8.0 }, |mut v| {
                 v.text("title", "delete host?", title_st)
                 v.text("hint", "delete \"${s.sel}\" from Bast? this may modify your SSH config.", hint_st)
-                v.row("del-actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    danger_button(mut v, "del-confirm", "Delete", p, .ConfirmDeleteHost)
-                    quiet_button(mut v, "del-cancel", "Cancel", p, .CloseOverlay)
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    danger_button(mut v, "submit", "Delete", p, .SubmitDialog)
+                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
                 })
             })
-        } else if s.overlay is .ShowPublicKey {
+        } else if ov is .ConfirmDeleteKey {
+            v.col("delk-card", ui.Box { w: .Fixed(400.0), style: card, gap: 8.0 }, |mut v| {
+                v.text("title", "delete key?", title_st)
+                v.text("hint", "delete \"${s.sel_key}\" from Bast-managed storage?", hint_st)
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    danger_button(mut v, "submit", "Delete", p, .SubmitDialog)
+                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
+                })
+            })
+        } else if ov is .ConfirmRemoveTunnel {
+            v.col("delt-card", ui.Box { w: .Fixed(400.0), style: card, gap: 8.0 }, |mut v| {
+                v.text("title", "remove tunnel?", title_st)
+                v.text("hint", "remove \"${s.d1}\" from your tunnel configuration?", hint_st)
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    danger_button(mut v, "submit", "Remove", p, .SubmitDialog)
+                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
+                })
+            })
+        } else if ov is .ShowPublicKey {
             v.col("pub-card", ui.Box { w: .Fixed(560.0), style: card, gap: 8.0 }, |mut v| {
                 v.text("title", "public key — ${s.sel_key}", title_st)
                 v.scroll("pub-scroll", ui.Box { h: .Fixed(140.0), w: .Fill, gap: 4.0, pad: ui.Insets.all(10.0), style: v.style(ui.Style { bg: .Some(p.bg), border_w: 1.0, border: .Some(p.border) }) }, |mut v| {
                     v.text("key", s.pubkey.clone(), mono_st)
                 })
-                v.row("pub-actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    quiet_button(mut v, "pub-close", "Close", p, .CloseOverlay)
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    quiet_button(mut v, "close", "Close", p, .CloseOverlay)
                 })
             })
         }
@@ -414,8 +667,14 @@ pub fn root_draw(s: App, mut v: ui.View<Msg>) {
                 draw_hosts(s, mut v, p)
             } else if s.tab is .Keys {
                 draw_keys(s, mut v, p)
-            } else {
+            } else if s.tab is .Tunnels {
+                draw_tunnels(s, mut v, p)
+            } else if s.tab is .Sync {
+                draw_sync(s, mut v, p)
+            } else if s.tab is .Doctor {
                 draw_doctor(s, mut v, p)
+            } else {
+                draw_console(s, mut v, p)
             }
             if s.overlay != .None {
                 draw_overlay(s, mut v, p)

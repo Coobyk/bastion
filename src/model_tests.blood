@@ -60,3 +60,38 @@ test "malformed json yields empty results" {
     assert bastion.model.parse_keys("{").len() == 0u64
     assert bastion.model.parse_doctor("").findings.len() == 0u64
 }
+
+const TUNNELS_JSON: str = r#"{"data":[{"name":"web","group":"work","host":"prod","mode":"local","local":"8080","remote":"localhost:80","state":"configured"}],"ok":true}"#
+
+const SYNC_JSON: str = r#"{"data":{"gcp":{"enabled":true,"autoSync":false,"gcloudError":""},"aws":{"enabled":false,"autoSync":false,"awsCliError":"AWS CLI not found"}},"ok":true}"#
+
+test "parses tunnel list json" {
+    let tunnels = bastion.model.parse_tunnels(TUNNELS_JSON)
+    assert tunnels.len() == 1u64
+    let t = tunnels[0u64]
+    assert t.name == "web"
+    assert t.host == "prod"
+    assert t.mode == "local"
+    assert t.local == "8080"
+    assert t.remote == "localhost:80"
+    assert t.state == "configured"
+}
+
+test "parses sync provider json" {
+    let providers = bastion.model.parse_sync_providers(SYNC_JSON)
+    assert providers.len() == 2u64
+    let gcp = providers[0u64]
+    assert gcp.name == "gcp"
+    assert gcp.enabled
+    assert gcp.error == ""
+    let aws = providers[1u64]
+    assert aws.name == "aws"
+    assert !aws.enabled
+    assert aws.error == "AWS CLI not found"
+}
+
+test "parses vault status json" {
+    assert bastion.model.parse_vault_linked(r#"{"data":{"linked":true},"ok":true}"#)
+    assert !bastion.model.parse_vault_linked(r#"{"data":{"linked":false},"ok":true}"#)
+    assert !bastion.model.parse_vault_linked("bad")
+}
