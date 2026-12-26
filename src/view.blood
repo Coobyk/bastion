@@ -94,13 +94,11 @@ fn draw_header(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
         header_tab(mut v, "tab-hosts", "[1] Hosts", p, s.tab is .Hosts, .SetTab(.Hosts))
         header_tab(mut v, "tab-keys", "[2] Keys", p, s.tab is .Keys, .SetTab(.Keys))
         header_tab(mut v, "tab-tunnels", "[3] Tunnels", p, s.tab is .Tunnels, .SetTab(.Tunnels))
-        header_tab(mut v, "tab-sync", "[4] Sync", p, s.tab is .Sync, .SetTab(.Sync))
-        header_tab(mut v, "tab-doctor", "[5] Doctor", p, s.tab is .Doctor, .SetTab(.Doctor))
-        header_tab(mut v, "tab-console", "[6] Console", p, s.tab is .Console, .SetTab(.Console))
+        header_tab(mut v, "tab-doctor", "[4] Doctor", p, s.tab is .Doctor, .SetTab(.Doctor))
         v.spacer("grow", .Fill, .Fixed(1.0))
         quiet_button(mut v, "refresh-top", "r refresh", p, .Refresh)
-        if s.bast_version.len() > 0u64 {
-            v.text("ver", s.bast_version.clone(), ver_st)
+        if s.version_label.len() > 0u64 {
+            v.text("ver", s.version_label.clone(), ver_st)
         }
     })
     v.rect("header-rule", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
@@ -201,7 +199,7 @@ fn draw_hosts(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
                     kv_row(mut v, "connections", "Used", if h.connectionCount > 0u64 { "${h.connectionCount}×" } else { "".clone() }, p)
                 })
             } else {
-                let hint = if s.bast_bin.len() == 0u64 { "  Install the bast CLI, then press r to refresh." } else { "  Select a host to see its details." }
+                let hint = "  Select a host to see its details."
                 v.text("hint", hint, empty_st)
             }
         })
@@ -336,59 +334,6 @@ fn draw_tunnels(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
     })
 }
 
-fn draw_sync(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
-    let title_st = text_style(mut v, p.primary, 16.0)
-    let txt_st = text_style(mut v, p.text, 12.5)
-    let muted_st = text_style(mut v, p.muted, 11.5)
-    let ok_st = text_style(mut v, p.ok, 12.0)
-    v.col("sync-view", ui.Box { h: .Fill, w: .Fill, gap: 8.0, pad: ui.Insets.all(14.0) }, |mut v| {
-        v.scroll("sync-scroll", ui.Box { h: .Fill, w: .Fill, gap: 6.0 }, |mut v| {
-            v.text("vault-title", "Vault", title_st)
-            v.row("vault-row", ui.Box { gap: 8.0, h: .Hug, align: .Center }, |mut v| {
-                if s.vault_linked {
-                    v.text("vault-state", "● linked", ok_st)
-                } else {
-                    v.text("vault-state", "○ not linked", muted_st)
-                }
-                v.spacer("g", .Fill, .Fixed(1.0))
-                if s.vault_linked {
-                    link_button(mut v, "vault-push", "Push", p, .VaultPush)
-                    link_button(mut v, "vault-pull", "Pull", p, .VaultPull)
-                    quiet_button(mut v, "vault-logout", "Logout", p, .VaultLogout)
-                }
-            })
-            if s.vault_note.len() > 0u64 {
-                v.text("vault-note", "  ${s.vault_note}", muted_st)
-            }
-            v.text("vault-hint", "  use the Console tab to run `vault login` for this machine", muted_st)
-            v.rect("sep", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
-            v.text("cloud-title", "Cloud sync", title_st)
-            if s.sync_providers.len() == 0u64 {
-                v.text("cloud-none", "  no sync providers reported", muted_st)
-            }
-            for i in 0..s.sync_providers.len() {
-                let sp = s.sync_providers[i].clone()
-                let dot_st = text_style(mut v, if sp.enabled { p.ok } else { p.muted }, 12.0)
-                v.col_ix(i, ui.Box { h: .Hug, gap: 0.0, pad: ui.Insets.xy(6.0, 4.0) }, |mut v| {
-                    v.row("row", ui.Box { gap: 8.0, h: .Hug, align: .Center }, |mut v| {
-                        v.text("dot", if sp.enabled { "●" } else { "○" }, dot_st)
-                        v.text("name", sp.name.clone(), txt_st)
-                        let st = if sp.enabled { if sp.auto_sync { "enabled · auto" } else { "enabled" } } else { "not configured" }
-                        v.text("state", st, muted_st)
-                        v.spacer("g", .Fill, .Fixed(1.0))
-                        if sp.enabled {
-                            link_button(mut v, "sync-btn", "sync", p, .SyncNow(sp.name.clone()))
-                        }
-                    })
-                    if sp.error.len() > 0u64 {
-                        v.text("error", "  ${sp.error}", muted_st)
-                    }
-                })
-            }
-        })
-    })
-}
-
 fn draw_doctor(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
     let title_st = text_style(mut v, p.primary, 16.0)
     let health_st = text_style(mut v, if s.doctor.healthy { p.ok } else { p.warn }, 12.0)
@@ -442,30 +387,6 @@ fn draw_doctor(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
                     if f.fix.len() > 0u64 { v.text("fix", "  fix: ${f.fix}", fix_st) }
                 })
             }
-        })
-    })
-}
-
-fn draw_console(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
-    let title_st = text_style(mut v, p.primary, 16.0)
-    let hint_st = text_style(mut v, p.muted, 11.5)
-    let field_st = v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(8.0, 5.0) })
-    let fspec = ui.FieldSpec { style: field_st, font: .Some(mono(12.5)) }
-    let out_st = text_style(mut v, if s.console_ok { p.text } else { p.danger }, 12.0)
-    v.col("console-view", ui.Box { h: .Fill, w: .Fill, gap: 8.0, pad: ui.Insets.all(14.0) }, |mut v| {
-        v.row("console-head", ui.Box { gap: 10.0, h: .Fixed(26.0), align: .Center }, |mut v| {
-            v.text("t", "Console", title_st)
-            v.text("hint", "any bast command, e.g. hosts list --json · keys show prod · vault login · rdp list", hint_st)
-        })
-        v.row("console-input-row", ui.Box { gap: 8.0, h: .Hug, align: .End }, |mut v| {
-            v.col("input-wrap", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                v.field("console-input", "bast", s.console_input.clone(), fspec, |move x| .ConsoleInput(x))
-            })
-            primary_button(mut v, "console-run", "Run", p, .ConsoleRun)
-        })
-        v.scroll("console-scroll", ui.Box { h: .Fill, w: .Fill, gap: 4.0, pad: ui.Insets.all(10.0), style: v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.border) }) }, |mut v| {
-            let text = if s.console_output.len() > 0u64 { s.console_output.clone() } else { "(no output yet)" }
-            v.text("out", text, out_st)
         })
     })
 }
@@ -669,12 +590,8 @@ pub fn root_draw(s: App, mut v: ui.View<Msg>) {
                 draw_keys(s, mut v, p)
             } else if s.tab is .Tunnels {
                 draw_tunnels(s, mut v, p)
-            } else if s.tab is .Sync {
-                draw_sync(s, mut v, p)
-            } else if s.tab is .Doctor {
-                draw_doctor(s, mut v, p)
             } else {
-                draw_console(s, mut v, p)
+                draw_doctor(s, mut v, p)
             }
             if s.overlay != .None {
                 draw_overlay(s, mut v, p)

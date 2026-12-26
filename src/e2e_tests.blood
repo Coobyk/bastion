@@ -12,6 +12,13 @@ fn has_hostname(app: bastion.App, hostname: str) -> bool {
     false
 }
 
+fn host_alias(app: bastion.App, hostname: str) -> str {
+    for h in app.hosts {
+        if h.hostname == hostname { return h.alias.clone() }
+    }
+    "".clone()
+}
+
 fn smoke_draw(app: bastion.App) {
     let w = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
     let sh = ui.Window.headless(.Dark)
@@ -19,35 +26,26 @@ fn smoke_draw(app: bastion.App) {
     assert w.slab.shown.find(ui.key("root")) is .Some(_)
 }
 
-fn host_with_hostname(app: bastion.App, hostname: str) -> str {
-    for h in app.hosts {
-        if h.hostname == hostname { return h.alias.clone() }
-    }
-    "".clone()
-}
-
-test "e2e real bast flow" {
+test "built-in backend full flow" {
     provide { std.sys.Host } {
-        let explicit = std.sys.Env.var("BASTION_BAST") ?? ""
-        if explicit.len() == 0u64 { return }
-        let home = std.sys.Env.var("HOME") ?? ""
-        if home.len() == 0u64 { return }
-
-        // Fresh SSH config and Bast-managed state so the flow is deterministic.
+        let tmp = std.r#test.TempDir.with_prefix("bastion-local")?
+        let home = tmp.path()
+        let c = bastion.local.ctx_for(home.clone())
         let sshdir = "${home}/.ssh"
         let _ = try { std.sys.Fs.make_dir_all(sshdir.clone())?; true } catch { _ => false }
-        let _ = try { std.sys.Fs.remove_tree("${sshdir}/bast")?; true } catch { _ => false }
-        let _ = try { std.sys.Fs.remove("${sshdir}/config")?; true } catch { _ => false }
-        let cfg = "Host prod\n  HostName prod.example.com\n  User deploy\n  Port 2222\nHost staging\n  HostName staging.example.com\n  User ubuntu\n"
+        let cfg = "Host prod\n  HostName prod.example.com\n  User deploy\n  Port 2222\n  IdentityFile ~/.ssh/id_ed25519\nHost staging\n  HostName staging.example.com\n  User ubuntu\n"
         let _ = try { std.sys.write_text("${sshdir}/config", cfg)?; true } catch { _ => false }
+        let _ = try { std.sys.write_text("${sshdir}/known_hosts", "prod.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA\n")?; true } catch { _ => false }
 
         let app = bastion.new_app()
+        app.home = home.clone()
+        app.config_root = c.config_root.clone()
         send(mut app, .Boot)
         assert app.booted
-        assert app.bast_bin.len() > 0u64
         assert app.hosts_loaded
         assert has_hostname(app, "prod.example.com")
         assert has_hostname(app, "staging.example.com")
+        assert (bastion.find_host(app, "prod".clone()) ?? bastion.local.blank_host("", "", false)).knownHost
         smoke_draw(app)
 
         // Search filter.
@@ -55,7 +53,7 @@ test "e2e real bast flow" {
         assert bastion.visible_hosts(app).len() == 1u64
         send(mut app, .SetQuery(""))
 
-        // Add a host through the dialog flow.
+        // Add host through the dialog flow.
         send(mut app, .OpenAddHost)
         send(mut app, .D1("Test Ops"))
         send(mut app, .D2("ops.example.com"))
@@ -66,34 +64,28 @@ test "e2e real bast flow" {
         send(mut app, .D7("primary test host"))
         send(mut app, .SubmitDialog)
         assert has_hostname(app, "ops.example.com")
-        let ops_alias = host_with_hostname(app, "ops.example.com")
+        let ops_alias = host_alias(app, "ops.example.com")
         assert ops_alias.len() > 0u64
-        assert app.sel == ops_alias
-        let ops = bastion.find_host(app, ops_alias.clone()) ?? bastion.model.Host {
-            alias: "", label: "", hostname: "", user: "", port: "", identityFiles: [], authentication: "", proxyJump: "", group: "", tags: [], environment: "", color: "", icon: "", notes: "", favorite: false, hidden: false, managed: false, synced: false, source: "", knownHost: false, connectionCount: 0u64
-        }
+        let ops = bastion.find_host(app, ops_alias.clone()) ?? bastion.local.blank_host("", "", false)
         assert ops.user == "root" && ops.port == "2200"
         assert ops.group == "Tests/Env"
         assert ops.tags.len() == 2u64
         assert ops.notes == "primary test host"
+        assert ops.managed
 
         // Edit the host.
+        send(mut app, .SelectHost(ops_alias.clone()))
         send(mut app, .OpenEditHost)
-        assert app.overlay is .EditHost
         send(mut app, .D5("Tests/Renamed"))
         send(mut app, .D7("updated note"))
         send(mut app, .SubmitDialog)
-        assert app.overlay is .None
         let ops2 = bastion.find_host(app, ops_alias.clone()) ?? ops.clone()
         assert ops2.group == "Tests/Renamed"
         assert ops2.notes == "updated note"
 
-        // Favorite toggle updates state.
-        send(mut app, .SelectHost(ops_alias.clone()))
+        // Favorite, hide/show, unhide.
         send(mut app, .ToggleFavorite)
         assert (bastion.find_host(app, ops_alias.clone()) ?? ops.clone()).favorite
-
-        // Hide -> not visible; show hidden -> visible again.
         send(mut app, .ToggleHidden)
         assert !has_hostname(app, "ops.example.com")
         send(mut app, .ToggleShowHidden)
@@ -103,55 +95,56 @@ test "e2e real bast flow" {
         assert (bastion.find_host(app, ops_alias.clone()) ?? ops.clone()).hidden == false
         send(mut app, .ToggleShowHidden)
 
-        // Promote an external host.
+        // Promote external host and remove its known-host entry.
         send(mut app, .SelectHost("staging".clone()))
         send(mut app, .PromoteHost)
-        assert app.status_error == false
+        assert (bastion.find_host(app, "staging".clone()) ?? ops.clone()).managed
+        send(mut app, .SelectHost("prod".clone()))
+        send(mut app, .RemoveKnownHost)
+        assert !(bastion.find_host(app, "prod".clone()) ?? ops.clone()).knownHost
 
-        // Delete the added host via dialog.
+        // Delete the added host.
         send(mut app, .SelectHost(ops_alias.clone()))
         send(mut app, .OpenDeleteHost)
-        assert app.overlay is .ConfirmDeleteHost
         send(mut app, .SubmitDialog)
         assert !has_hostname(app, "ops.example.com")
 
-        // Keys: load, generate, comment, show public, export, delete.
+        // Keys (requires OpenSSH ssh-keygen).
         send(mut app, .SetTab(.Keys))
-        assert app.keys_loaded
         smoke_draw(app)
-        send(mut app, .OpenGenerateKey)
-        send(mut app, .D1("e2etest"))
-        send(mut app, .SubmitDialog)
-        assert app.status_error == false
-        assert bastion.find_key(app, "e2etest".clone()) is .Some(_)
+        if bastion.local.ssh_keygen_path().len() > 0u64 {
+            send(mut app, .OpenGenerateKey)
+            send(mut app, .D1("e2etest"))
+            send(mut app, .SubmitDialog)
+            assert app.status_error == false
+            assert bastion.find_key(app, "e2etest".clone()) is .Some(_)
 
-        send(mut app, .SelectKey("e2etest".clone()))
-        send(mut app, .OpenKeyComment)
-        send(mut app, .D1("e2e comment"))
-        send(mut app, .SubmitDialog)
-        assert (bastion.find_key(app, "e2etest".clone()) ?? bastion.model.Key { name: "", algorithm: "", fingerprint: "", comment: "", privatePath: "", publicPath: "", managed: false, inAgent: false, references: [] }).comment == "e2e comment"
+            send(mut app, .SelectKey("e2etest".clone()))
+            send(mut app, .OpenKeyComment)
+            send(mut app, .D1("e2e comment"))
+            send(mut app, .SubmitDialog)
+            let k = bastion.find_key(app, "e2etest".clone()) ?? bastion.model.Key { name: "", algorithm: "", fingerprint: "", comment: "", privatePath: "", publicPath: "", managed: false, inAgent: false, references: [] }
+            assert k.comment == "e2e comment"
 
-        send(mut app, .ShowPublicKey)
-        assert app.overlay is .ShowPublicKey
-        assert app.pubkey.starts_with("ssh-")
-        send(mut app, .CloseOverlay)
+            send(mut app, .ShowPublicKey)
+            assert app.overlay is .ShowPublicKey
+            assert app.pubkey.starts_with("ssh-")
+            send(mut app, .CloseOverlay)
 
-        let outdir = "${home}/exported"
-        let _ = try { std.sys.Fs.remove_tree(outdir.clone())?; true } catch { _ => false }
-        let _ = try { std.sys.Fs.make_dir_all(outdir.clone())?; true } catch { _ => false }
-        send(mut app, .OpenKeyExport)
-        send(mut app, .D1(outdir.clone()))
-        send(mut app, .SubmitDialog)
-        assert app.status_error == false
+            let outdir = "${home}/exported"
+            send(mut app, .OpenKeyExport)
+            send(mut app, .D1(outdir.clone()))
+            send(mut app, .SubmitDialog)
+            assert app.status_error == false
+            assert try { std.sys.Fs.exists("${outdir}/e2etest.pub")? } catch { _ => false }
 
-        send(mut app, .OpenDeleteKey)
-        assert app.overlay is .ConfirmDeleteKey
-        send(mut app, .SubmitDialog)
-        assert !(bastion.find_key(app, "e2etest".clone()) is .Some(_))
+            send(mut app, .OpenDeleteKey)
+            send(mut app, .SubmitDialog)
+            assert !(bastion.find_key(app, "e2etest".clone()) is .Some(_))
+        }
 
-        // Tunnels: list, add, remove.
+        // Tunnels.
         send(mut app, .SetTab(.Tunnels))
-        assert app.tunnels_loaded
         smoke_draw(app)
         send(mut app, .OpenAddTunnel)
         send(mut app, .D1("e2etun"))
@@ -162,34 +155,14 @@ test "e2e real bast flow" {
         send(mut app, .SubmitDialog)
         assert bastion.find_tunnel(app, "e2etun".clone()) is .Some(_)
         send(mut app, .TunnelRemove("e2etun".clone()))
-        assert app.overlay is .ConfirmRemoveTunnel
         send(mut app, .SubmitDialog)
         assert !(bastion.find_tunnel(app, "e2etun".clone()) is .Some(_))
 
-        // Sync + vault statuses load.
-        send(mut app, .SetTab(.Sync))
-        assert app.sync_loaded
-        assert app.vault_loaded
-        assert app.sync_providers.len() > 0u64
-        smoke_draw(app)
-
-        // Doctor loads.
+        // Doctor.
         send(mut app, .SetTab(.Doctor))
         assert app.doctor_loaded
         smoke_draw(app)
 
-        // Console runs real bast commands and reports errors.
-        send(mut app, .SetTab(.Console))
-        smoke_draw(app)
-        send(mut app, .ConsoleInput("hosts list --json"))
-        send(mut app, .ConsoleRun)
-        assert app.console_ok
-        assert std.text.contains(app.console_output.clone(), "data")
-        send(mut app, .ConsoleInput("bast hosts list --json"))
-        send(mut app, .ConsoleRun)
-        assert app.console_ok
-        send(mut app, .ConsoleInput("definitely-not-a-bast-command"))
-        send(mut app, .ConsoleRun)
-        assert !app.console_ok
+        tmp.close_quiet()
     }
 }

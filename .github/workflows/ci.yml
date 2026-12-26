@@ -26,16 +26,9 @@ jobs:
           sh blood-install.sh --version ${{ env.BLOOD_VERSION }}
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
-      - name: Install bast CLI
-        run: |
-          curl -fsSLo bast-install.sh https://bast.sh/install
-          BAST_INSTALL_DIR="$RUNNER_TEMP/bast" BAST_NO_TELEMETRY=1 sh bast-install.sh
-          "$RUNNER_TEMP/bast/bast" --version
-
       - name: Check and test
         env:
           BLOOD_CC: ${{ github.workspace }}/tools/bloodcc
-          BASTION_BAST: ${{ runner.temp }}/bast/bast
         run: |
           chmod +x tools/bloodcc
           blood --version

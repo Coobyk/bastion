@@ -1,0 +1,1372 @@
+namespace bastion.local
+
+pub struct Ctx {
+    pub home: str
+    pub config_root: str
+}
+
+pub struct LocalResult {
+    pub ok: bool
+    pub message: str
+}
+
+fn okr(msg: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    LocalResult { ok: true, message: msg.clone() }
+}
+
+fn errr(msg: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    LocalResult { ok: false, message: msg.clone() }
+}
+
+pub fn default_ctx() -> Ctx needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    let xdg = std.sys.Env.var("XDG_CONFIG_HOME") ?? ""
+    let config_root = if xdg.len() > 0u64 { xdg } else { "${home}/.config" }
+    Ctx { home, config_root }
+}
+
+pub fn ctx_for(home: str) -> Ctx needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    Ctx { home: home.clone(), config_root: "${home}/.config" }
+}
+
+fn ssh_dir(c: Ctx) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    "${c.home}/.ssh"
+}
+
+fn bast_dir(c: Ctx) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    "${c.home}/.ssh/bast"
+}
+
+fn main_config(c: Ctx) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    "${c.home}/.ssh/config"
+}
+
+fn managed_config(c: Ctx) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    "${c.home}/.ssh/bast/config"
+}
+
+fn known_hosts_path(c: Ctx) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    "${c.home}/.ssh/known_hosts"
+}
+
+fn keys_dir(c: Ctx) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    "${c.home}/.ssh/bast/keys"
+}
+
+fn state_path(c: Ctx) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    "${c.config_root}/bast/state.json"
+}
+
+fn tunnels_path(c: Ctx) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    "${c.config_root}/bastion/tunnels.json"
+}
+
+fn control_dir(c: Ctx) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    "${c.config_root}/bastion/control"
+}
+
+fn read_text_or_empty(path: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    try { std.sys.Fs.read_text(path)? } catch { _ => "".clone() }
+}
+
+fn ensure_dir(path: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let _ = try { std.sys.Fs.make_dir_all(path.clone())?; true } catch { _ => false }
+}
+
+fn expand_tilde(c: Ctx, p: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if p == "~" { return c.home.clone() }
+    if p.starts_with("~/") { return "${c.home}/${p[2u64..p.len()]}" }
+    p.clone()
+}
+
+fn words(s: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out: Vec<str> = []
+    for part in s.replace("\t", " ").split(" ") {
+        let w = part.trim()
+        if w.len() > 0u64 { out.push(w.clone()) }
+    }
+    out
+}
+
+fn esc(s: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out = ""
+    for part in s.split("\\") {
+        if out.len() > 0u64 { out.push("\\\\") }
+        out.push(part)
+    }
+    let fixed = ""
+    for part in out.split("\"") {
+        if fixed.len() > 0u64 { fixed.push("\\\"") }
+        fixed.push(part)
+    }
+    let final = ""
+    for part in fixed.split("\n") {
+        if final.len() > 0u64 { final.push("\\n") }
+        final.push(part)
+    }
+    final
+}
+
+fn json_str_array(items: Vec<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out = "["
+    for i in 0..items.len() {
+        if i > 0u64 { out.push(",") }
+        out.push("\"${esc(items[i].clone())}\"")
+    }
+    out.push("]")
+    out
+}
+
+fn to_hex16(v: u64) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out = ""
+    let n = v
+    let i = 0u64
+    while i < 16u64 {
+        let nib = (n >> ((15u64 - i) * 4u64)) & 0xFu64
+        let ch = if nib < 10u64 { 48u64 + nib } else { 87u64 + nib }
+        out.push_scalar(ch.to_u32())
+        i += 1u64
+    }
+    out
+}
+
+fn host_id(alias: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let s = "bast:${alias}"
+    let bytes: [u8] = s
+    to_hex16(std.hash.fnv1a(bytes))
+}
+
+pub struct HostMeta {
+    pub label: str
+    pub favorite: bool
+    pub hidden: bool
+    pub group: str
+    pub tags: Vec<str>
+    pub environment: str
+    pub color: str
+    pub icon: str
+    pub notes: str
+}
+
+fn blank_meta() -> HostMeta needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    HostMeta { label: "", favorite: false, hidden: false, group: "", tags: [], environment: "", color: "", icon: "", notes: "" }
+}
+
+fn string_list(c: std.json.Cursor, key: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.json.Bad } {
+    let out: Vec<str> = []
+    if c.opt_field(key)? is .Some(ac) {
+        let it = ac
+        loop {
+            let .Some(e) = it.next_elem()? else { break }
+            out.push(e.as_str()?)
+        }
+    }
+    out
+}
+
+fn load_state_meta(c: Ctx) -> Map<str, HostMeta> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let map: Map<str, HostMeta> = Map.new<str, HostMeta>()
+    let text = read_text_or_empty(state_path(c))
+    if text.len() == 0u64 { return map }
+    let bytes: [u8] = text
+    let root = std.json.Cursor.new(bytes)
+    let _ = try { parse_state_hosts(root, mut map)?; true } catch { std.json.Bad { .. } => false }
+    map
+}
+
+fn parse_state_hosts(root: std.json.Cursor, mut map: Map<str, HostMeta>) -> () needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.json.Bad } {
+    if root.opt_field("hosts")? is .Some(hc) {
+        let it = hc
+        loop {
+            let .Some(f) = it.next_field()? else { break }
+            let alias = f.key_str()?
+            let v = f.value
+            map.insert(alias, HostMeta {
+                label: v.str_or("label", "")?
+                favorite: v.bool_or("favorite", false)?
+                hidden: v.bool_or("hidden", false)?
+                group: v.str_or("group", "")?
+                tags: string_list(v, "tags")?
+                environment: v.str_or("environment", "")?
+                color: v.str_or("color", "")?
+                icon: v.str_or("icon", "")?
+                notes: v.str_or("notes", "")?
+            })
+        }
+    }
+}
+
+fn meta_json(m: HostMeta) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out = "{"
+    if m.label.len() > 0u64 { out.push("\"label\":\"${esc(m.label.clone())}\",") }
+    if m.favorite { out.push("\"favorite\":true,") }
+    if m.hidden { out.push("\"hidden\":true,") }
+    if m.group.len() > 0u64 { out.push("\"group\":\"${esc(m.group.clone())}\",") }
+    if m.tags.len() > 0u64 { out.push("\"tags\":${json_str_array(m.tags.clone())},") }
+    if m.environment.len() > 0u64 { out.push("\"environment\":\"${esc(m.environment.clone())}\",") }
+    if m.color.len() > 0u64 { out.push("\"color\":\"${esc(m.color.clone())}\",") }
+    if m.icon.len() > 0u64 { out.push("\"icon\":\"${esc(m.icon.clone())}\",") }
+    if m.notes.len() > 0u64 { out.push("\"notes\":\"${esc(m.notes.clone())}\",") }
+    if out.len() > 1u64 {
+        // replace trailing comma with closing brace
+        let trimmed = out[0u64..out.len() - 1u64]
+        let done = ""
+        done.push(trimmed)
+        done.push("}")
+        return done
+    }
+    out.push("}")
+    out
+}
+
+fn hosts_object_json(map: Map<str, HostMeta>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out = "{"
+    let first = true
+    for alias in map.keys_view() {
+        let m = map.get(alias.clone()) ?? blank_meta()
+        if !first { out.push(",") }
+        first = false
+        out.push("\"${esc(alias.clone())}\":${meta_json(m)}")
+    }
+    out.push("}")
+    out
+}
+
+fn base_state(hosts_obj: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    "{\n  \"version\": 12,\n  \"hosts\": ${hosts_obj},\n  \"entries\": {},\n  \"preferences\": {},\n  \"integrations\": {},\n  \"history\": {},\n  \"onboarding\": {\n    \"eligible\": true\n  },\n  \"vaultTombstones\": {}\n}\n"
+}
+
+fn replace_hosts_section(text: str, new_obj: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let at = text.find("\"hosts\"") catch { _ => return base_state(new_obj) }
+    let n = text.len()
+    let i = at + 7u64
+    while i < n && text.byte(i) != 123u8 { i += 1u64 }
+    let start = i
+    if start >= n { return base_state(new_obj) }
+    let depth = 0u64
+    let in_str = false
+    let esc_ch = false
+    let j = start
+    let end = n
+    while j < n {
+        let b = text.byte(j)
+        if in_str {
+            if esc_ch {
+                esc_ch = false
+            } else if b == 92u8 {
+                esc_ch = true
+            } else if b == 34u8 {
+                in_str = false
+            }
+        } else {
+            if b == 34u8 {
+                in_str = true
+            } else if b == 123u8 {
+                depth += 1u64
+            } else if b == 125u8 {
+                depth -= 1u64
+                if depth == 0u64 {
+                    end = j + 1u64
+                    break
+                }
+            }
+        }
+        j += 1u64
+    }
+    let out = ""
+    out.push(text[0u64..start])
+    out.push(new_obj)
+    out.push(text[end..n])
+    out
+}
+
+fn save_state_meta(c: Ctx, move map: Map<str, HostMeta>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let obj = hosts_object_json(map)
+    let path = state_path(c)
+    let existing = read_text_or_empty(path.clone())
+    let next = if existing.len() > 0u64 { replace_hosts_section(existing, obj) } else { base_state(obj) }
+    ensure_dir("${c.config_root}/bast")
+    let _ = try { std.sys.write_text(path, next)?; true } catch { _ => false }
+}
+
+fn lookup_meta(map: Map<str, HostMeta>, alias: str) -> HostMeta needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    map.lookup(alias.clone()) ?? blank_meta()
+}
+
+pub fn blank_host(alias: str, source: str, managed: bool) -> bastion.model.Host needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    bastion.model.Host {
+        alias: alias.clone()
+        label: alias.clone()
+        hostname: ""
+        user: ""
+        port: ""
+        identityFiles: []
+        authentication: "default".clone()
+        proxyJump: ""
+        group: ""
+        tags: []
+        environment: ""
+        color: ""
+        icon: ""
+        notes: ""
+        favorite: false
+        hidden: false
+        managed
+        synced: false
+        source: source.clone()
+        knownHost: false
+        connectionCount: 0u64
+    }
+}
+
+fn parse_config_file(c: Ctx, path: str, force_managed: bool, depth: u64) -> Vec<bastion.model.Host> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out: Vec<bastion.model.Host> = []
+    if depth > 4u64 { return out }
+    let text = read_text_or_empty(path.clone())
+    if text.len() == 0u64 { return out }
+    let managed = force_managed || path == managed_config(c)
+    let active = false
+    let cur = blank_host("", path.clone(), managed)
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.len() == 0u64 || line.starts_with("#") { continue }
+        let w = words(line.clone())
+        if w.len() == 0u64 { continue }
+        let dir = std.text.lower(w[0u64].clone())
+        if dir == "host" {
+            if active && cur.alias.len() > 0u64 { out.push(cur.clone()) }
+            let pat = if w.len() > 1u64 { w[1u64].clone() } else { "".clone() }
+            if pat.len() == 0u64 || pat.contains("*") || pat.contains("?") {
+                active = false
+            } else {
+                active = true
+                cur = blank_host(pat.clone(), path.clone(), managed)
+            }
+        } else if dir == "match" {
+            if active && cur.alias.len() > 0u64 { out.push(cur.clone()) }
+            active = false
+        } else if dir == "include" {
+            let i = 1u64
+            while i < w.len() {
+                let p = expand_tilde(c, w[i].clone())
+                let full = if p.starts_with("/") { p.clone() } else { "${ssh_dir(c)}/${p}" }
+                if full != path {
+                    let inc = parse_config_file(c, full.clone(), full == managed_config(c), depth + 1u64)
+                    for h in inc { out.push(h.clone()) }
+                }
+                i += 1u64
+            }
+        } else if active {
+            if dir == "hostname" && w.len() > 1u64 {
+                cur.hostname = w[1u64].clone()
+            } else if dir == "user" && w.len() > 1u64 {
+                cur.user = w[1u64].clone()
+            } else if dir == "port" && w.len() > 1u64 {
+                cur.port = w[1u64].clone()
+            } else if dir == "identityfile" && w.len() > 1u64 {
+                cur.identityFiles.push(expand_tilde(c, w[1u64].clone()))
+            } else if dir == "proxyjump" && w.len() > 1u64 {
+                cur.proxyJump = w[1u64].clone()
+            }
+        }
+    }
+    if active && cur.alias.len() > 0u64 { out.push(cur.clone()) }
+    out
+}
+
+fn is_known(c: Ctx, hostname: str, alias: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let text = read_text_or_empty(known_hosts_path(c))
+    if text.len() == 0u64 { return false }
+    if hostname.len() > 0u64 && std.text.contains(text.clone(), hostname.clone()) { return true }
+    if alias.len() > 0u64 && std.text.contains(text.clone(), alias.clone()) { return true }
+    false
+}
+
+fn merge_meta(c: Ctx, h: bastion.model.Host, meta_map: Map<str, HostMeta>) -> bastion.model.Host needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let m = lookup_meta(meta_map, h.alias.clone())
+    let out = h.clone()
+    if m.label.len() > 0u64 { out.label = m.label.clone() } else if out.label.len() == 0u64 { out.label = h.alias.clone() }
+    out.favorite = m.favorite
+    out.hidden = m.hidden
+    out.group = m.group.clone()
+    out.tags = m.tags.clone()
+    out.environment = m.environment.clone()
+    out.color = m.color.clone()
+    out.icon = m.icon.clone()
+    out.notes = m.notes.clone()
+    out.authentication = if out.identityFiles.len() > 0u64 { "key".clone() } else { "default".clone() }
+    out.knownHost = is_known(c, out.hostname.clone(), out.alias.clone())
+    out
+}
+
+fn label_key(h: bastion.model.Host) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if h.label.len() > 0u64 { std.text.lower(h.label.clone()) } else { std.text.lower(h.alias.clone()) }
+}
+
+fn sort_hosts(list: Vec<bastion.model.Host>, sort: str) -> Vec<bastion.model.Host> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out = list.clone()
+    let n = out.len()
+    let i = 0u64
+    while i < n {
+        let j = 0u64
+        while j + 1u64 < n {
+            let a = out[j].clone()
+            let b = out[j + 1u64].clone()
+            let swap = if sort == "smart" {
+                if a.favorite != b.favorite {
+                    !a.favorite
+                } else {
+                    std.text.cmp(label_key(a.clone()), label_key(b.clone())) == Ordering.Greater
+                }
+            } else if sort == "group" {
+                if a.group != b.group {
+                    std.text.cmp(std.text.lower(a.group.clone()), std.text.lower(b.group.clone())) == Ordering.Greater
+                } else {
+                    std.text.cmp(label_key(a.clone()), label_key(b.clone())) == Ordering.Greater
+                }
+            } else {
+                std.text.cmp(label_key(a.clone()), label_key(b.clone())) == Ordering.Greater
+            }
+            if swap {
+                out[j] = b
+                out[j + 1u64] = a
+            }
+            j += 1u64
+        }
+        i += 1u64
+    }
+    out
+}
+
+pub fn load_hosts(c: Ctx, sort: str, show_hidden: bool) -> Vec<bastion.model.Host> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let main = parse_config_file(c, main_config(c), false, 0u64)
+    let managed = parse_config_file(c, managed_config(c), true, 0u64)
+    let meta = load_state_meta(c)
+    let all: Vec<bastion.model.Host> = []
+    for h in main {
+        if h.alias.len() == 0u64 { continue }
+        all.push(merge_meta(c, h, meta))
+    }
+    for h in managed {
+        if h.alias.len() == 0u64 { continue }
+        let merged = merge_meta(c, h.clone(), meta)
+        merged.managed = true
+        let found = false
+        let i = 0u64
+        while i < all.len() {
+            if all[i].alias == merged.alias {
+                all[i] = merged.clone()
+                found = true
+                break
+            }
+            i += 1u64
+        }
+        if !found { all.push(merged) }
+    }
+    let visible: Vec<bastion.model.Host> = []
+    for h in all {
+        if !show_hidden && h.hidden { continue }
+        visible.push(h.clone())
+    }
+    sort_hosts(visible, sort)
+}
+
+fn write_lines(path: str, lines: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out = ""
+    for i in 0..lines.len() {
+        if i > 0u64 { out.push("\n") }
+        out.push(lines[i].clone())
+    }
+    if out.len() > 0u64 { out.push("\n") }
+    let _ = try { std.sys.write_text(path.clone(), out)?; true } catch { _ => false }
+}
+
+fn read_lines(path: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let text = read_text_or_empty(path)
+    if text.len() == 0u64 { return [] }
+    let out: Vec<str> = []
+    for line in text.lines() {
+        out.push(line.clone())
+    }
+    out
+}
+
+fn find_host_line(lines: Vec<str>, alias: str) -> u64 needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let n = lines.len()
+    let i = 0u64
+    while i < n {
+        let line = lines[i].trim()
+        if line.len() > 0u64 && !line.starts_with("#") {
+            let w = words(line.clone())
+            if w.len() > 1u64 && std.text.lower(w[0u64].clone()) == "host" && w[1u64] == alias {
+                return i
+            }
+        }
+        i += 1u64
+    }
+    n
+}
+
+/// End index (exclusive) for a host block. Managed blocks stop at `# bast:end`
+/// (the marker line is included); plain config blocks stop at the next Host/Match.
+fn block_end(lines: Vec<str>, start: u64, managed: bool) -> u64 needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let n = lines.len()
+    if managed {
+        let i = start + 1u64
+        while i < n {
+            if lines[i].trim() == "# bast:end" { return i + 1u64 }
+            i += 1u64
+        }
+        return n
+    }
+    let i = start + 1u64
+    while i < n {
+        let t = lines[i].trim()
+        if t.len() > 0u64 {
+            let w = words(t.clone())
+            if w.len() > 0u64 {
+                let d = std.text.lower(w[0u64].clone())
+                if d == "host" || d == "match" { return i }
+            }
+        }
+        i += 1u64
+    }
+    n
+}
+
+fn managed_block_end(lines: Vec<str>, start: u64) -> u64 needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    block_end(lines, start, true)
+}
+
+fn block_start(lines: Vec<str>, host_line: u64) -> u64 needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if host_line > 0u64 && lines[host_line - 1u64].trim().starts_with("# bast:id=") {
+        return host_line - 1u64
+    }
+    host_line
+}
+
+fn block_id(lines: Vec<str>, start: u64, host_line: u64) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if start < host_line {
+        let t = lines[start].trim()
+        if t.starts_with("# bast:id=") { return t[10u64..t.len()].trim().clone() }
+    }
+    if host_line < lines.len() && host_line > 0u64 {
+        return host_id(lines[host_line].trim().clone())
+    }
+    "0".clone()
+}
+
+fn block_lines(id: str, alias: str, hostname: str, user: str, port: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let b: Vec<str> = []
+    b.push("# bast:id=${id}")
+    b.push("Host ${alias}")
+    b.push("    HostName ${hostname}")
+    if user.len() > 0u64 { b.push("    User ${user}") }
+    if port.len() > 0u64 { b.push("    Port ${port}") }
+    b.push("# bast:end")
+    b
+}
+
+fn remove_range(lines: Vec<str>, start: u64, end: u64) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out: Vec<str> = []
+    for i in 0..lines.len() {
+        if i < start || i >= end { out.push(lines[i].clone()) }
+    }
+    out
+}
+
+fn insert_at(lines: Vec<str>, at: u64, block: Vec<str>) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out: Vec<str> = []
+    let i = 0u64
+    while i < lines.len() {
+        if i == at { for b in block { out.push(b.clone()) } }
+        out.push(lines[i].clone())
+        i += 1u64
+    }
+    if at >= lines.len() { for b in block { out.push(b.clone()) } }
+    out
+}
+
+fn ensure_include(c: Ctx) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    ensure_dir(ssh_dir(c))
+    ensure_dir(bast_dir(c))
+    let mpath = managed_config(c)
+    if !(try { std.sys.Fs.exists(mpath.clone())? } catch { _ => false }) {
+        let _ = try { std.sys.write_text(mpath.clone(), "".clone())?; true } catch { _ => false }
+    }
+    let path = main_config(c)
+    let text = read_text_or_empty(path.clone())
+    if !std.text.contains(text.clone(), "bast/config") {
+        let line = "Include ~/.ssh/bast/config"
+        let next = if text.len() == 0u64 { "# Added by Bast\n${line}\n" } else { "# Added by Bast\n${line}\n\n${text}" }
+        let _ = try { std.sys.write_text(path, next)?; true } catch { _ => false }
+    }
+}
+
+fn sanitize_alias(label: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out = ""
+    for c in label.chars() {
+        let ok = (c >= 48u32 && c <= 57u32) || (c >= 65u32 && c <= 90u32) || (c >= 97u32 && c <= 122u32) || c == 95u32 || c == 45u32 || c == 46u32
+        if ok { out.push_char(c) } else { out.push("_") }
+    }
+    let t = out.trim()
+    if t.len() == 0u64 { return "host".clone() }
+    t.clone()
+}
+
+fn unique_alias(c: Ctx, label: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let existing = load_hosts(c, "label", true)
+    let meta = load_state_meta(c)
+    let base = sanitize_alias(label)
+    let alias = base.clone()
+    let n = 2u64
+    let clash = true
+    while clash {
+        clash = false
+        for h in existing {
+            if h.alias == alias { clash = true }
+        }
+        if meta.lookup(alias.clone()) is .Some(_) { clash = true }
+        if clash {
+            alias = "${base}_${n}"
+            n += 1u64
+        }
+    }
+    alias
+}
+
+fn split_tags(s: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out: Vec<str> = []
+    for part in s.split(",") {
+        let t = part.trim()
+        if t.len() > 0u64 { out.push(t.clone()) }
+    }
+    out
+}
+
+pub fn host_add(c: Ctx, label: str, hostname: str, user: str, port: str, group: str, tags: str, notes: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let lbl = label.trim().clone()
+    let hn = hostname.trim().clone()
+    if lbl.len() == 0u64 || hn.len() == 0u64 { return errr("Label and hostname are required") }
+    ensure_include(c)
+    let alias = unique_alias(c, lbl.clone())
+    let id = host_id(alias.clone())
+    let lines = read_lines(managed_config(c))
+    let block = block_lines(id, alias.clone(), hn.clone(), user.trim().clone(), port.trim().clone())
+    for b in block { lines.push(b.clone()) }
+    write_lines(managed_config(c), lines)
+    let meta = load_state_meta(c)
+    meta.insert(alias.clone(), HostMeta {
+        label: lbl.clone()
+        favorite: false
+        hidden: false
+        group: group.trim().clone()
+        tags: split_tags(tags)
+        environment: ""
+        color: ""
+        icon: ""
+        notes: notes.trim().clone()
+    })
+    save_state_meta(c, move meta)
+    okr("Added host ${lbl} (${alias})")
+}
+
+fn replace_external_block(lines: Vec<str>, start: u64, end: u64, hostname: str, user: str, port: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out: Vec<str> = []
+    let i = 0u64
+    while i < lines.len() {
+        if i < start || i >= end {
+            out.push(lines[i].clone())
+        } else if i == start {
+            out.push(lines[i].clone())
+        } else {
+            let line = lines[i].clone()
+            let t = line.trim()
+            let keep = true
+            if t.len() > 0u64 && !t.starts_with("#") {
+                let w = words(t.clone())
+                if w.len() > 0u64 {
+                    let d = std.text.lower(w[0u64].clone())
+                    if d == "hostname" || d == "user" || d == "port" { keep = false }
+                }
+            }
+            if keep { out.push(line) }
+        }
+        i += 1u64
+    }
+    let pos = end
+    let extra: Vec<str> = []
+    if hostname.len() > 0u64 { extra.push("    HostName ${hostname}") }
+    if user.len() > 0u64 { extra.push("    User ${user}") }
+    if port.len() > 0u64 { extra.push("    Port ${port}") }
+    insert_at(out, pos, extra)
+}
+
+pub fn host_edit(c: Ctx, alias: str, label: str, hostname: str, user: str, port: str, group: str, tags: str, notes: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let hosts = load_hosts(c, "label", true)
+    let found = false
+    let h = blank_host(alias.clone(), "", false)
+    for x in hosts {
+        if x.alias == alias {
+            h = x.clone()
+            found = true
+        }
+    }
+    if !found { return errr("Host not found: ${alias}") }
+    if h.managed {
+        let lines = read_lines(managed_config(c))
+        let hl = find_host_line(lines, alias.clone())
+        if hl < lines.len() {
+            let bs = block_start(lines, hl)
+            let be = managed_block_end(lines, hl)
+            let id = block_id(lines, bs, hl)
+            let next = remove_range(lines, bs, be)
+            let block = block_lines(id, alias.clone(), hostname.trim().clone(), user.trim().clone(), port.trim().clone())
+            write_lines(managed_config(c), insert_at(next, next.len(), block))
+        }
+    } else if h.source.len() > 0u64 {
+        let lines = read_lines(h.source.clone())
+        let hl = find_host_line(lines, alias.clone())
+        if hl < lines.len() {
+            let be = block_end(lines, hl, false)
+            let next = replace_external_block(lines, hl, be, hostname.trim().clone(), user.trim().clone(), port.trim().clone())
+            write_lines(h.source.clone(), next)
+        }
+    }
+    let meta = load_state_meta(c)
+    let m = lookup_meta(meta, alias.clone())
+    if label.trim().len() > 0u64 { m.label = label.trim().clone() }
+    if group.trim().len() > 0u64 { m.group = group.trim().clone() }
+    if tags.trim().len() > 0u64 { m.tags = split_tags(tags) }
+    if notes.trim().len() > 0u64 { m.notes = notes.trim().clone() }
+    meta.insert(alias.clone(), move m)
+    save_state_meta(c, move meta)
+    okr("Updated host ${alias}")
+}
+
+pub fn host_delete(c: Ctx, alias: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let hosts = load_hosts(c, "label", true)
+    let found = false
+    let h = blank_host(alias.clone(), "", false)
+    for x in hosts {
+        if x.alias == alias {
+            h = x.clone()
+            found = true
+        }
+    }
+    if !found { return errr("Host not found: ${alias}") }
+    let path = if h.managed { managed_config(c) } else { h.source.clone() }
+    if path.len() > 0u64 {
+        let lines = read_lines(path.clone())
+        let hl = find_host_line(lines, alias.clone())
+        if hl < lines.len() {
+            let bs = if h.managed { block_start(lines, hl) } else { hl }
+            let be = block_end(lines, hl, h.managed)
+            write_lines(path, remove_range(lines, bs, be))
+        }
+    }
+    let meta = load_state_meta(c)
+    let _ = meta.remove(alias.clone())
+    save_state_meta(c, move meta)
+    okr("Deleted host ${alias}")
+}
+
+pub fn host_meta_set(c: Ctx, alias: str, favorite: bool, hidden: bool) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let meta = load_state_meta(c)
+    let m = lookup_meta(meta, alias.clone())
+    m.favorite = favorite
+    m.hidden = hidden
+    meta.insert(alias.clone(), move m)
+    save_state_meta(c, move meta)
+    okr("Updated host ${alias}")
+}
+
+pub fn host_favorite(c: Ctx, alias: str, favorite: bool) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let meta = load_state_meta(c)
+    let m = lookup_meta(meta, alias.clone())
+    m.favorite = favorite
+    meta.insert(alias.clone(), move m)
+    save_state_meta(c, move meta)
+    okr(if favorite { "Favorited ${alias}" } else { "Unfavorited ${alias}" })
+}
+
+pub fn host_hide(c: Ctx, alias: str, hidden: bool) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let meta = load_state_meta(c)
+    let m = lookup_meta(meta, alias.clone())
+    m.hidden = hidden
+    meta.insert(alias.clone(), move m)
+    save_state_meta(c, move meta)
+    okr(if hidden { "Hid ${alias}" } else { "Unhid ${alias}" })
+}
+
+pub fn host_promote(c: Ctx, alias: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let hosts = load_hosts(c, "label", true)
+    let found = false
+    let h = blank_host(alias.clone(), "", false)
+    for x in hosts {
+        if x.alias == alias {
+            h = x.clone()
+            found = true
+        }
+    }
+    if !found { return errr("Host not found: ${alias}") }
+    if h.managed { return okr("${alias} is already Bast-managed") }
+    let src = read_lines(h.source.clone())
+    let hl = find_host_line(src, alias.clone())
+    if hl >= src.len() { return errr("Host block not found in ${h.source}") }
+    let be = block_end(src, hl, false)
+    ensure_include(c)
+    let mlines = read_lines(managed_config(c))
+    mlines.push("# bast:id=${host_id(alias.clone())}")
+    for i in hl..be { mlines.push(src[i].clone()) }
+    mlines.push("# bast:end")
+    write_lines(managed_config(c), mlines)
+    okr("Promoted ${alias} to Bast-managed config")
+}
+
+pub fn host_known_host_remove(c: Ctx, alias: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let hosts = load_hosts(c, "label", true)
+    let found = false
+    let h = blank_host(alias.clone(), "", false)
+    for x in hosts {
+        if x.alias == alias {
+            h = x.clone()
+            found = true
+        }
+    }
+    if !found { return errr("Host not found: ${alias}") }
+    let lines = read_lines(known_hosts_path(c))
+    let out: Vec<str> = []
+    let removed = false
+    for line in lines {
+        let t = line.clone()
+        let hit_host = h.hostname.len() > 0u64 && std.text.contains(t.clone(), h.hostname.clone())
+        let hit_alias = std.text.contains(t.clone(), alias.clone())
+        if hit_host || hit_alias { removed = true } else { out.push(t) }
+    }
+    if removed {
+        write_lines(known_hosts_path(c), out)
+        okr("Removed known-host entry for ${alias}")
+    } else {
+        errr("No known-host entry found for ${alias}")
+    }
+}
+
+fn basename(p: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out = p.clone()
+    for part in p.split("/") {
+        if part.len() > 0u64 { out = part.clone() }
+    }
+    out
+}
+
+fn strip_pub(name: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if name.ends_with(".pub") { return name[0u64..name.len() - 4u64].clone() }
+    name.clone()
+}
+
+pub fn ssh_keygen_path() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if std.sys.which("ssh-keygen", .AllowScripts) is .Some(p) { return p }
+    "".clone()
+}
+
+fn key_fingerprint(pub_path: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let sk = ssh_keygen_path()
+    if sk.len() == 0u64 { return "".clone() }
+    let cmd = std.sys.command(sk)
+    std.sys.arg(mut cmd, "-lf".clone())
+    std.sys.arg(mut cmd, pub_path.clone())
+    let out = try { std.sys.Process.run_status(cmd)? } catch { _ => return "".clone() }
+    let ok = match out.status {
+        .Code { code } => code == 0u8
+        _ => false
+    }
+    if !ok { return "".clone() }
+    let w = words(out.stdout.trim().clone())
+    if w.len() >= 2u64 { return w[1u64].clone() }
+    "".clone()
+}
+
+fn ref_path_for_host(h: bastion.model.Host, a: str, b: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    for f in h.identityFiles {
+        if f == a || f == b { return true }
+    }
+    false
+}
+
+fn key_entries_in(c: Ctx, dir: str, managed: bool, hosts: Vec<bastion.model.Host>) -> Vec<bastion.model.Key> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out: Vec<bastion.model.Key> = []
+    let entries = try { std.sys.Fs.list(dir.clone())? } catch { _ => return out }
+    for e in entries {
+        let nm = e.name.clone()
+        if !nm.ends_with(".pub") { continue }
+        let name = strip_pub(nm.clone())
+        let pubpath = "${dir}/${name}.pub"
+        let privpath = "${dir}/${name}"
+        let text = read_text_or_empty(pubpath.clone())
+        let w = words(text.clone())
+        let algo = if w.len() > 0u64 { w[0u64].clone() } else { "".clone() }
+        let comment = if w.len() > 2u64 {
+            let cparts = ""
+            let i = 2u64
+            while i < w.len() {
+                if cparts.len() > 0u64 { cparts.push(" ") }
+                cparts.push(w[i].clone())
+                i += 1u64
+            }
+            cparts
+        } else { "no comment".clone() }
+        let refs: Vec<str> = []
+        for h in hosts.clone() {
+            if ref_path_for_host(h.clone(), privpath.clone(), pubpath.clone()) { refs.push(h.alias.clone()) }
+        }
+        out.push(bastion.model.Key {
+            name: name.clone()
+            algorithm: algo.clone()
+            fingerprint: key_fingerprint(pubpath.clone())
+            comment
+            privatePath: privpath
+            publicPath: pubpath
+            managed
+            inAgent: false
+            references: refs
+        })
+    }
+    out
+}
+
+pub fn load_keys(c: Ctx) -> Vec<bastion.model.Key> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let hosts = load_hosts(c, "label", true)
+    let out: Vec<bastion.model.Key> = []
+    for k in key_entries_in(c, keys_dir(c), true, hosts.clone()) { out.push(k.clone()) }
+    let seen: Vec<str> = []
+    for k in out.clone() { seen.push(k.name.clone()) }
+    for k in key_entries_in(c, ssh_dir(c), false, hosts.clone()) {
+        if !seen.contains(k.name.clone()) { out.push(k.clone()) }
+    }
+    out
+}
+
+fn path_exists(p: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    try { std.sys.Fs.exists(p.clone())? } catch { _ => false }
+}
+
+fn run_proc(program: str, args: Vec<str>) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a.clone()) }
+    let out = try { std.sys.Process.run_status(cmd)? } catch { _ => return false }
+    match out.status {
+        .Code { code } => code == 0u8
+        _ => false
+    }
+}
+
+fn run_proc_text(program: str, args: Vec<str>) -> (bool, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a.clone()) }
+    let out = try { std.sys.Process.run_status(cmd)? } catch { _ => return (false, "".clone()) }
+    let ok = match out.status {
+        .Code { code } => code == 0u8
+        _ => false
+    }
+    (ok, out.stdout.trim().clone())
+}
+
+fn copy_file(src: str, dst: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let bytes = try { std.sys.Fs.read(src.clone())? } catch { _ => return false }
+    let _ = try { std.sys.Fs.write(dst.clone(), bytes)?; true } catch { _ => false }
+    true
+}
+
+pub fn key_generate(c: Ctx, name: str, algorithm: str, no_passphrase: bool) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let _ = no_passphrase
+    let nm = name.trim().clone()
+    if nm.len() == 0u64 { return errr("Key name is required") }
+    let sk = ssh_keygen_path()
+    if sk.len() == 0u64 { return errr("ssh-keygen was not found; install OpenSSH") }
+    ensure_dir(keys_dir(c))
+    let privp = "${keys_dir(c)}/${nm}"
+    if path_exists(privp.clone()) { return errr("Key already exists: ${nm}") }
+    let algo = if algorithm == "rsa" { "rsa".clone() } else { "ed25519".clone() }
+    let args: Vec<str> = []
+    args.push("-q".clone())
+    args.push("-t".clone())
+    args.push(algo)
+    args.push("-f".clone())
+    args.push(privp.clone())
+    args.push("-N".clone())
+    args.push("".clone())
+    args.push("-C".clone())
+    args.push(nm.clone())
+    if !run_proc(sk, args) { return errr("ssh-keygen failed") }
+    okr("Generated key ${nm}")
+}
+
+pub fn key_public_text(c: Ctx, name: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let (privp, pubp, managed) = key_lookup(c, name)
+    let _ = privp
+    let _ = managed
+    if pubp.len() == 0u64 { return .None }
+    let t = read_text_or_empty(pubp.clone())
+    if t.len() == 0u64 { return .None }
+    .Some(t.trim().clone())
+}
+
+fn write_pub_line(pubpath: str, line: str, comment: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let w = words(line.trim().clone())
+    if w.len() < 2u64 { return false }
+    let out = "${w[0u64]} ${w[1u64]}"
+    if comment.trim().len() > 0u64 { out.push(" ${comment.trim()}") }
+    let _ = try { std.sys.write_text(pubpath, out)?; true } catch { _ => false }
+    true
+}
+
+pub fn key_comment(c: Ctx, name: str, comment: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let (privp, pubp, managed) = key_lookup(c, name)
+    let _ = privp
+    let _ = managed
+    if pubp.len() == 0u64 { return errr("Key not found: ${name}") }
+    let t = read_text_or_empty(pubp.clone())
+    if !write_pub_line(pubp.clone(), t, comment.clone()) { return errr("Could not parse public key") }
+    okr("Updated comment for ${name}")
+}
+
+pub fn key_import(c: Ctx, name: str, private: str, comment: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let src = expand_tilde(c, private.trim().clone())
+    if !path_exists(src.clone()) { return errr("Private key not found: ${src}") }
+    let nm = if name.trim().len() > 0u64 { strip_pub(name.trim().clone()) } else { strip_pub(basename(src.clone())) }
+    ensure_dir(keys_dir(c))
+    let dest = "${keys_dir(c)}/${nm}"
+    if !copy_file(src.clone(), dest.clone()) { return errr("Could not copy private key") }
+    let spub = "${src}.pub"
+    let pubdest = "${dest}.pub"
+    if path_exists(spub.clone()) {
+        let t = read_text_or_empty(spub.clone())
+        let _ = write_pub_line(pubdest.clone(), t, comment)
+    } else {
+        let sk = ssh_keygen_path()
+        if sk.len() > 0u64 {
+            let args: Vec<str> = []
+            args.push("-y".clone())
+            args.push("-f".clone())
+            args.push(src.clone())
+            let (ok, text) = run_proc_text(sk, args)
+            if ok && text.len() > 0u64 {
+                let _ = write_pub_line(pubdest.clone(), text, comment)
+            }
+        }
+    }
+    okr("Imported key ${nm}")
+}
+
+pub fn key_promote(c: Ctx, name: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let (privp, pubp, managed) = key_lookup(c, name)
+    if privp.len() == 0u64 { return errr("Key not found: ${name}") }
+    if managed { return okr("${name} is already Bast-managed") }
+    ensure_dir(keys_dir(c))
+    let _ = copy_file(privp.clone(), "${keys_dir(c)}/${name}")
+    if pubp.len() > 0u64 { let _ = copy_file(pubp.clone(), "${keys_dir(c)}/${name}.pub") }
+    okr("Promoted key ${name}")
+}
+
+pub fn key_export(c: Ctx, name: str, directory: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let (privp, pubp, managed) = key_lookup(c, name)
+    let _ = managed
+    if privp.len() == 0u64 { return errr("Key not found: ${name}") }
+    let dir = expand_tilde(c, directory.trim().clone())
+    ensure_dir(dir.clone())
+    let _ = copy_file(privp.clone(), "${dir}/${name}")
+    if pubp.len() > 0u64 { let _ = copy_file(pubp.clone(), "${dir}/${name}.pub") }
+    okr("Exported key ${name} to ${dir}")
+}
+
+pub fn key_delete(c: Ctx, name: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let (privp, pubp, managed) = key_lookup(c, name)
+    if privp.len() == 0u64 { return errr("Key not found: ${name}") }
+    if !managed { return errr("Only Bast-managed keys can be deleted") }
+    let _ = try { std.sys.Fs.remove(privp.clone())?; true } catch { _ => false }
+    if pubp.len() > 0u64 { let _ = try { std.sys.Fs.remove(pubp.clone())?; true } catch { _ => false } }
+    okr("Deleted key ${name}")
+}
+
+pub fn key_install(c: Ctx, name: str, host: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let (privp, pubp, managed) = key_lookup(c, name)
+    let _ = privp
+    let _ = managed
+    if pubp.len() == 0u64 { return errr("Key not found: ${name}") }
+    let scid = std.sys.which("ssh-copy-id", .AllowScripts)
+    if scid is .Some(p) {
+        let args: Vec<str> = []
+        args.push("-i".clone())
+        args.push(pubp.clone())
+        args.push(host.trim().clone())
+        if run_proc(p, args) { return okr("Installed key ${name} on ${host.trim()}") }
+        return errr("ssh-copy-id failed for ${host.trim()}")
+    }
+    errr("ssh-copy-id was not found; install OpenSSH")
+}
+
+fn tunnel_sock(c: Ctx, name: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    "${control_dir(c)}/${name}.sock"
+}
+
+fn tunnels_json(items: Vec<bastion.model.Tunnel>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out = "{\"tunnels\":["
+    for i in 0..items.len() {
+        let t = items[i].clone()
+        if i > 0u64 { out.push(",") }
+        out.push("{\"name\":\"${esc(t.name)}\",\"host\":\"${esc(t.host)}\",\"mode\":\"${esc(t.mode)}\",\"local\":\"${esc(t.local)}\",\"remote\":\"${esc(t.remote)}\",\"group\":\"${esc(t.group)}\"}")
+    }
+    out.push("]}")
+    out
+}
+
+pub fn load_tunnels(c: Ctx) -> Vec<bastion.model.Tunnel> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out: Vec<bastion.model.Tunnel> = []
+    let text = read_text_or_empty(tunnels_path(c))
+    if text.len() == 0u64 { return out }
+    let bytes: [u8] = text
+    let root = std.json.Cursor.new(bytes)
+    let _ = try { parse_tunnels_json(root, mut out, c)?; true } catch { std.json.Bad { .. } => false }
+    out
+}
+
+fn parse_tunnels_json(root: std.json.Cursor, mut out: Vec<bastion.model.Tunnel>, c: Ctx) -> () needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.json.Bad } {
+    if root.opt_field("tunnels")? is .Some(tc) {
+        let it = tc
+        loop {
+            let .Some(e) = it.next_elem()? else { break }
+            let nm = e.str_or("name", "")?
+            let state = if path_exists(tunnel_sock(c, nm.clone())) { "running".clone() } else { "configured".clone() }
+            out.push(bastion.model.Tunnel {
+                name: nm
+                group: e.str_or("group", "")?
+                host: e.str_or("host", "")?
+                mode: e.str_or("mode", "")?
+                local: e.str_or("local", "")?
+                remote: e.str_or("remote", "")?
+                state
+            })
+        }
+    }
+}
+
+fn save_tunnels(c: Ctx, items: Vec<bastion.model.Tunnel>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    ensure_dir("${c.config_root}/bastion")
+    let _ = try { std.sys.write_text(tunnels_path(c), tunnels_json(items))?; true } catch { _ => false }
+}
+
+pub fn tunnel_add(c: Ctx, name: str, host: str, mode: str, local: str, remote: str, group: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let nm = name.trim().clone()
+    let h = host.trim().clone()
+    if nm.len() == 0u64 || h.len() == 0u64 { return errr("Name and host are required") }
+    let m = if mode.trim().len() == 0u64 { "local".clone() } else { mode.trim().clone() }
+    let items = load_tunnels(c)
+    for t in items { if t.name == nm { return errr("Tunnel already exists: ${nm}") } }
+    items.push(bastion.model.Tunnel { name: nm.clone(), group: group.trim().clone(), host: h, mode: m, local: local.trim().clone(), remote: remote.trim().clone(), state: "configured".clone() })
+    save_tunnels(c, items)
+    okr("Added tunnel ${nm}")
+}
+
+pub fn tunnel_remove(c: Ctx, name: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let items = load_tunnels(c)
+    let kept: Vec<bastion.model.Tunnel> = []
+    let found = false
+    for t in items {
+        if t.name == name { found = true } else { kept.push(t.clone()) }
+    }
+    if !found { return errr("Tunnel not found: ${name}") }
+    save_tunnels(c, kept)
+    okr("Removed tunnel ${name}")
+}
+
+pub fn tunnel_open(c: Ctx, name: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let items = load_tunnels(c)
+    let found = false
+    let t = bastion.model.Tunnel { name: "", group: "", host: "", mode: "", local: "", remote: "", state: "" }
+    for x in items {
+        if x.name == name { t = x.clone(); found = true }
+    }
+    if !found { return errr("Tunnel not found: ${name}") }
+    let ssh = std.sys.which("ssh", .AllowScripts)
+    if ssh is .None { return errr("ssh was not found; install OpenSSH") }
+    ensure_dir(control_dir(c))
+    let sock = tunnel_sock(c, name)
+    let cmd = std.sys.command(ssh ?? "ssh")
+    std.sys.arg(mut cmd, "-f".clone())
+    std.sys.arg(mut cmd, "-N".clone())
+    std.sys.arg(mut cmd, "-o".clone())
+    std.sys.arg(mut cmd, "ExitOnForwardFailure=yes".clone())
+    std.sys.arg(mut cmd, "-o".clone())
+    std.sys.arg(mut cmd, "ControlMaster=yes".clone())
+    std.sys.arg(mut cmd, "-o".clone())
+    std.sys.arg(mut cmd, "ControlPath=${sock}".clone())
+    if t.mode == "remote" {
+        std.sys.arg(mut cmd, "-R".clone())
+        std.sys.arg(mut cmd, "${t.local}:${t.remote}".clone())
+    } else if t.mode == "socks" || t.mode == "socks-remote" {
+        std.sys.arg(mut cmd, "-D".clone())
+        std.sys.arg(mut cmd, t.local.clone())
+    } else {
+        std.sys.arg(mut cmd, "-L".clone())
+        std.sys.arg(mut cmd, "${t.local}:${t.remote}".clone())
+    }
+    std.sys.arg(mut cmd, t.host.clone())
+    let out = try { std.sys.Process.run_status(cmd)? } catch { _ => return errr("ssh failed to start") }
+    let ok = match out.status {
+        .Code { code } => code == 0u8
+        _ => false
+    }
+    if ok { okr("Opened tunnel ${name}") } else { errr("Could not open tunnel ${name}") }
+}
+
+pub fn tunnel_close(c: Ctx, name: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let items = load_tunnels(c)
+    let found = false
+    let host = ""
+    for x in items {
+        if x.name == name { host = x.host.clone(); found = true }
+    }
+    if !found { return errr("Tunnel not found: ${name}") }
+    let ssh = std.sys.which("ssh", .AllowScripts) ?? "ssh"
+    let cmd = std.sys.command(ssh)
+    std.sys.arg(mut cmd, "-O".clone())
+    std.sys.arg(mut cmd, "exit".clone())
+    std.sys.arg(mut cmd, "-o".clone())
+    std.sys.arg(mut cmd, "ControlPath=${tunnel_sock(c, name.clone())}".clone())
+    std.sys.arg(mut cmd, host.clone())
+    let _ = try { std.sys.Process.run_status(cmd)?; true } catch { _ => false }
+    let _ = try { std.sys.Fs.remove(tunnel_sock(c, name.clone()))?; true } catch { _ => false }
+    okr("Closed tunnel ${name}")
+}
+
+fn finding(id: str, sev: str, cat: str, title: str, detail: str, path: str, host: str, fix: str, fixable: bool) -> bastion.model.Finding needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    bastion.model.Finding { id: id.clone(), severity: sev.clone(), category: cat.clone(), title: title.clone(), detail: detail.clone(), path: path.clone(), host: host.clone(), fix: fix.clone(), fixable }
+}
+
+pub fn doctor(c: Ctx) -> bastion.model.Doctor needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let findings: Vec<bastion.model.Finding> = []
+    let ssh = std.sys.which("ssh", .AllowScripts)
+    let sk = std.sys.which("ssh-keygen", .AllowScripts)
+    if ssh.is_some() && sk.is_some() {
+        findings.push(finding("env.openssh_ok", "ok", "env", "OpenSSH tools found", "", "", "", "", false))
+    } else {
+        findings.push(finding("env.openssh_ok", "fail", "env", "ssh or ssh-keygen is missing", "Bastion needs OpenSSH to connect and manage keys.", "", "", "Install OpenSSH and make sure ssh and ssh-keygen are on PATH.", false))
+    }
+    let main = read_text_or_empty(main_config(c))
+    if !std.text.contains(main.clone(), "bast/config") {
+        findings.push(finding("ssh_config.include_missing", "info", "ssh_config", "Bastion Include is not in ~/.ssh/config yet", "The managed host config is included from ~/.ssh/config.", main_config(c), "", "Run doctor --fix or add hosts to create the Include.", true))
+    }
+    if path_exists(ssh_dir(c)) {
+        let open_perm = try {
+            let st = std.sys.Fs.stat(ssh_dir(c))?
+            (st.mode & 63u16) != 0u16
+        } catch { _ => false }
+        if open_perm {
+            findings.push(finding("permissions.ssh_dir", "fail", "permissions", "~/.ssh mode is too open", "OpenSSH refuses paths accessible by others.", ssh_dir(c), "", "chmod 700 ~/.ssh", true))
+        } else {
+            findings.push(finding("permissions.ssh_dir", "ok", "permissions", "~/.ssh permissions are private", "", ssh_dir(c), "", "", false))
+        }
+    }
+    let hosts = load_hosts(c, "label", true)
+    for h in hosts.clone() {
+        for idf in h.identityFiles {
+            if idf.len() > 0u64 && !path_exists(idf.clone()) {
+                findings.push(finding("ssh_config.identity_missing", "fail", "ssh_config", "IdentityFile for \"${h.alias}\" does not exist", "OpenSSH will try a missing key and fail that method.", idf.clone(), h.alias.clone(), "Create the key, or point the host at an existing identity.", false))
+            }
+        }
+    }
+    if load_keys(c).len() == 0u64 {
+        findings.push(finding("keys.none", "info", "keys", "No SSH keys found", "Generate or import a key to connect with public-key auth.", ssh_dir(c), "", "", false))
+    }
+    let d = bastion.model.empty_doctor()
+    for f in findings {
+        if f.severity == "ok" { d.ok += 1u64 } else if f.severity == "info" { d.info += 1u64 } else if f.severity == "warn" { d.warn += 1u64 } else if f.severity == "fail" { d.fail += 1u64 }
+        d.findings.push(f.clone())
+    }
+    d.total = d.ok + d.info + d.warn + d.fail
+    d.healthy = d.fail == 0u64 && d.warn == 0u64
+    d
+}
+
+pub fn doctor_fix(c: Ctx) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let chmod = std.sys.which("chmod", .AllowScripts)
+    if chmod is .Some(p) && path_exists(ssh_dir(c)) {
+        let args: Vec<str> = []
+        args.push("700".clone())
+        args.push(ssh_dir(c))
+        let _ = run_proc(p, args)
+    }
+    ensure_include(c)
+    okr("Applied doctor fixes")
+}
+
+pub fn connect(c: Ctx, alias: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let _ = c
+    let ssh = std.sys.which("ssh", .AllowScripts)
+    if ssh.is_none() { return errr("ssh was not found; install OpenSSH") }
+    if std.sys.which("cmd", .AllowScripts) is .Some(cmdpath) {
+        let cmd = std.sys.command(cmdpath)
+        std.sys.arg(mut cmd, "/c".clone())
+        std.sys.arg(mut cmd, "start".clone())
+        std.sys.arg(mut cmd, "".clone())
+        std.sys.arg(mut cmd, "ssh".clone())
+        std.sys.arg(mut cmd, alias.clone())
+        let out = try { std.sys.Process.run_status(cmd)? } catch { _ => return errr("could not launch ssh") }
+        let ok = match out.status {
+            .Code { code } => code == 0u8
+            _ => false
+        }
+        if ok { return okr("Opened ssh for ${alias}") }
+        return errr("could not launch ssh")
+    }
+    let terminals: Vec<str> = []
+    terminals.push("x-terminal-emulator".clone())
+    terminals.push("gnome-terminal".clone())
+    terminals.push("konsole".clone())
+    terminals.push("alacritty".clone())
+    terminals.push("kitty".clone())
+    terminals.push("xterm".clone())
+    for t in terminals {
+        if std.sys.which(t.clone(), .AllowScripts) is .Some(_) {
+            let cmd = std.sys.command("setsid")
+            std.sys.arg(mut cmd, "-f".clone())
+            std.sys.arg(mut cmd, t.clone())
+            if t == "gnome-terminal" {
+                std.sys.arg(mut cmd, "--".clone())
+            } else {
+                std.sys.arg(mut cmd, "-e".clone())
+            }
+            std.sys.arg(mut cmd, "ssh".clone())
+            std.sys.arg(mut cmd, alias.clone())
+            let out = try { std.sys.Process.run_status(cmd)? } catch { _ => return errr("could not launch ${t}") }
+            let ok = match out.status {
+                .Code { code } => code == 0u8
+                _ => false
+            }
+            if ok { return okr("Opened ${t} for ${alias}") }
+        }
+    }
+    errr("no terminal emulator found — run: ssh ${alias}")
+}
+
+
+
+
+fn key_lookup(c: Ctx, name: str) -> (str, str, bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let npub = "${keys_dir(c)}/${name}.pub"
+    let npriv = "${keys_dir(c)}/${name}"
+    if try { std.sys.Fs.exists(npub.clone())? } catch { _ => false } {
+        return (npriv, npub, true)
+    }
+    let epub = "${ssh_dir(c)}/${name}.pub"
+    let epriv = "${ssh_dir(c)}/${name}"
+    if try { std.sys.Fs.exists(epub.clone())? } catch { _ => false } {
+        return (epriv, epub, false)
+    }
+    ("", "", false)
+}
+
+
+
+

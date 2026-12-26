@@ -2,45 +2,34 @@
 
 # Bastion
 
-A desktop GUI for [bast.sh](https://bast.sh) — the native SSH host picker and
-key manager — written in [Blood](https://blood-lang.org).
+A desktop and Android GUI for managing SSH hosts and keys, written in
+[Blood](https://blood-lang.org).
 
-Bastion wraps the `bast` CLI (`bast hosts list --json`, `bast keys list --json`,
-`bast doctor --json`) and gives it a window: browse and search hosts, inspect
-connection details, favorite/connect/delete hosts, add new ones, manage SSH
-keys, and run the doctor — all while OpenSSH stays the source of truth.
+Bastion carries its own built-in Blood backend: it parses and edits OpenSSH
+config (`~/.ssh/config` + `~/.ssh/bast/config`), keeps host metadata in
+`~/.config/bast/state.json`, manages keys, tunnels, and doctor checks directly.
+No `bast` CLI install is required — only OpenSSH (`ssh`, `ssh-keygen`).
 
 ## Features
 
 - **Hosts** — search, filter hidden hosts, sort (Smart / Label / Recent /
   Group), browse every host from `~/.ssh/config`, and inspect the full detail
   panel (hostname, user, port, auth, identity files, proxy jump, group, tags,
-  environment, notes, source, managed/synced flags, connection count).
-  Actions: Connect, Add, Edit, Favorite/Unfavorite, Hide/Unhide, Promote to
-  Bast-managed, Forget known host, Delete.
-- **Keys** — list keys with algorithm, fingerprint, comment, paths, managed and
-  ssh-agent status, and the hosts that reference them. Actions: generate
-  ed25519/RSA, import, comment, install on host, export, promote, show public
-  key, delete.
-- **Tunnels** — list named forwards with live state, add local/remote/socks
-  tunnels, open, close, remove.
-- **Sync** — Vault status with push/pull/logout, and cloud sync provider
-  status with one-click sync.
-- **Doctor** — run `bast doctor`, see findings by severity, and apply fixes.
-- **Console** — run any `bast` command (e.g. `rdp list`, `web add`, `vault
-  login`, `sync gcp`, `update`, cloud provider lifecycles) and view its output.
-- **No hidden state** — every view refreshes from the `bast` CLI; if the CLI is
-  missing, Bastion says so instead of failing silently.
+  environment, notes, source, managed flags). Actions: Connect, Add, Edit,
+  Favorite/Unfavorite, Hide/Unhide, Promote to Bast-managed, Forget known host,
+  Delete.
+- **Keys** — list keys with algorithm, fingerprint, comment, paths, managed
+  status, and the hosts that reference them. Actions: generate ed25519/RSA,
+  import, comment, install on host, export, promote, show public key, delete.
+- **Tunnels** — named local/remote/socks forwards: add, open, close, remove.
+- **Doctor** — checks OpenSSH, `~/.ssh` permissions, config Include, missing
+  identity files, and keys, with one-click fixes.
 
 ## Requirements
 
 - [Blood](https://github.com/anomalyco/blood) 0.0.23 (`blood --version`)
 - Clang 16+ (Blood's C backend)
-- The [bast.sh CLI](https://bast.sh/cli) installed and on `PATH`
-  (`curl -fsSL https://bast.sh/install | sh`, Homebrew, Linux packages, or WinGet)
 - OpenSSH (`ssh`, `ssh-keygen`, `ssh-add`)
-
-If `bast` lives somewhere unusual, set `BASTION_BAST=/path/to/bast`.
 
 ## Build and run
 
@@ -49,7 +38,7 @@ export PATH="$HOME/.blood/bin:$PATH"
 export BLOOD_CC="$PWD/tools/bloodcc"   # drops -fno-gnu-inline-asm for pkg/ui
 blood check
 blood test
-blood build -o bastion
+blood build bastion.main -o bastion
 ./bastion
 ```
 
