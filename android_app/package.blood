@@ -1,6 +1,6 @@
 Package {
     name: "bastion_android"
-    version: "0.3.1"
+    version: "0.3.2"
     entry: "bastion_android.android_main"
     deps: [
         Dep { name: "bastion", source: .Path { path: ".." }, caps: [.Clock, .Env, .Fs, .Process, .Random, .Stdio] }

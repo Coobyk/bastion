@@ -572,8 +572,9 @@ fn draw_overlay(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
                     })
                     primary_button(mut v, "sess-run", "Run", p, .SessionRun)
                 })
-                v.scroll("sess-scroll", ui.Box { h: .Fixed(220.0), w: .Fill, gap: 4.0, pad: ui.Insets.all(10.0), style: v.style(ui.Style { bg: .Some(p.bg), border_w: 1.0, border: .Some(p.border) }) }, |mut v| {
-                    v.text("sess-out", s.sess_output.clone(), text_style(mut v, if s.sess_ok { p.text } else { p.danger }, 12.0))
+                let out_spec = ui.FieldSpec { style: v.style(ui.Style { bg: .Some(p.bg), border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(8.0, 5.0) }), font: .Some(mono(12.0)) }
+                v.col("sess-out-wrap", ui.Box { h: .Fixed(220.0), w: .Fill }, |mut v| {
+                    v.field("sess-out", "output (selectable)", s.sess_output.clone(), out_spec, |move x| .SessionOutput(x))
                 })
                 v.row("sess-actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
                     quiet_button(mut v, "sess-close", "Close", p, .CloseOverlay)

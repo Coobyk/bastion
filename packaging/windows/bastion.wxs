@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Bastion" Manufacturer="Coobyk" Version="0.3.1.0" UpgradeCode="d11b6569-fcad-49d1-b68a-14ca43012167" Scope="perMachine">
+  <Package Name="Bastion" Manufacturer="Coobyk" Version="0.3.2.0" UpgradeCode="d11b6569-fcad-49d1-b68a-14ca43012167" Scope="perMachine">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Bastion is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Feature Id="Main" Title="Bastion" Level="1">
@@ -15,11 +15,12 @@
       <Directory Id="ApplicationProgramsFolder" Name="Bastion" />
     </StandardDirectory>
     <StandardDirectory Id="DesktopFolder" />
+    <Icon Id="BastionIcon" SourceFile="assets\icon.ico" />
     <ComponentGroup Id="MainFiles" Directory="INSTALLFOLDER">
       <Component Id="BastionExe" Guid="cafe5d81-5ee2-43e2-8366-2ceb1fcb2c42">
         <File Id="BastionExeFile" Source="dist\bastion.exe" KeyPath="yes">
-          <Shortcut Id="StartMenuShortcut" Directory="ApplicationProgramsFolder" Name="Bastion" Description="Bastion — bast.sh GUI" WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
-          <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Bastion" Description="Bastion — bast.sh GUI" WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
+          <Shortcut Id="StartMenuShortcut" Directory="ApplicationProgramsFolder" Name="Bastion" Description="Bastion — SSH host and key manager" Icon="BastionIcon" WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
+          <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Bastion" Description="Bastion — SSH host and key manager" Icon="BastionIcon" WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
         </File>
         <RemoveFolder Id="RemoveStartMenuFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
       </Component>

@@ -35,6 +35,7 @@ pub enum Msg {
     TunnelRemove(str)
     RunDoctorFix
     SessionInput(str)
+    SessionOutput(str)
     SessionRun
     D1(str)
     D2(str)
@@ -388,6 +389,7 @@ pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
             }
         }
         .SessionInput(x) => { s.sess_input = x.clone() }
+        .SessionOutput(x) => { s.sess_output = x.clone() }
         .SessionRun => {
             if find_host(s, s.sel.clone()) is .Some(h) {
                 let cmd = s.sess_input.trim().clone()
