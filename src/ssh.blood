@@ -284,7 +284,7 @@ fn dial(host: str, port: u16) -> Option<std.os.Fd> needs { std.sys.Net, std.sys.
     .None
 }
 
-pub fn exec(host: str, port: u16, user: str, key: bastion.keys.Ed25519Key, command: str) -> Option<ExecResult> needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+pub fn exec(host: str, port: u16, user: str, key: bastion.keys.Ed25519Key, command: str, known_hosts_path: str, host_label: str) -> Option<ExecResult> needs { std.sys.Net, std.sys.Dns, std.sys.Random, std.sys.Fs } {
     let fd = match dial(host.clone(), port) { .Some(f) => f, .None => return .None }
     let c = Conn {
         fd
@@ -358,6 +358,11 @@ pub fn exec(host: str, port: u16, user: str, key: bastion.keys.Ed25519Key, comma
     let chk = std.crypto.ed25519_verify_bytes(hostkey, hb, sig64)
     let sig_ok = match chk { .Valid => true, _ => false }
     if !sig_ok { disconnect(move c); return .None }
+    // known_hosts verification (match / mismatch reject / accept-new)
+    let kh_text = try { std.sys.Fs.read_text(known_hosts_path.clone())? } catch { _ => "".clone() }
+    let kh_status = check_known_host(kh_text, host_label.clone(), port, ks.view_of())
+    if kh_status == KNOWN_MISMATCH { disconnect(move c); return .None }
+    if kh_status == KNOWN_NEW { record_known_host(known_hosts_path, host_label.clone(), port, ks.view_of()) }
     let nk: Vec<u8> = []
     nk.push(21u8)
     if !send_packet(mut c, nk) { disconnect(move c); return .None }
@@ -495,3 +500,69 @@ fn range_eq(data: [u8], s: u64, e: u64, want: str) -> bool needs { std.sys.Net, 
 
 
 
+
+pub const KNOWN_NEW: u8 = 0u8
+pub const KNOWN_MATCH: u8 = 1u8
+pub const KNOWN_MISMATCH: u8 = 2u8
+
+fn split_ws(s: str) -> Vec<str> needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let out: Vec<str> = []
+    for part in s.replace("\t", " ").split(" ") {
+        let w = part.trim()
+        if w.len() > 0u64 { out.push(w.clone()) }
+    }
+    out
+}
+
+fn bytes_eq(a: [u8], b: [u8]) -> bool needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    if a.len() != b.len() { return false }
+    let i = 0u64
+    while i < a.len() {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+fn spec_matches(spec_field: str, host: str, port: u16) -> bool needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    for pat in spec_field.split(",") {
+        let p = pat.trim()
+        if port == 22u16 {
+            if p == host { return true }
+            if p == "[${host}]:22" { return true }
+        } else if p == "[${host}]:${port}" {
+            return true
+        }
+    }
+    false
+}
+
+pub fn check_known_host(text: str, host: str, port: u16, hostkey_blob: [u8]) -> u8 needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let found = false
+    for line in text.lines() {
+        let t = line.trim()
+        if t.len() == 0u64 || t.starts_with("#") { continue }
+        let w = split_ws(t.clone())
+        if w.len() < 3u64 { continue }
+        if !spec_matches(w[0u64].clone(), host.clone(), port) { continue }
+        let blob = try { std.enc.base64_decode_vec(w[2u64].clone(), .Standard)? } catch { _ => Vec.new<u8>() }
+        if blob.len() == hostkey_blob.len() {
+            found = true
+            if bytes_eq(blob, hostkey_blob) { return KNOWN_MATCH }
+        }
+    }
+    if found { KNOWN_MISMATCH } else { KNOWN_NEW }
+}
+
+fn known_host_spec(host: str, port: u16) -> str {
+    if port == 22u16 { host.clone() } else { "[${host}]:${port}" }
+}
+
+pub fn record_known_host(path: str, host: str, port: u16, hostkey_blob: [u8]) -> () needs { std.sys.Net, std.sys.Dns, std.sys.Random, std.sys.Fs } {
+    let spec = known_host_spec(host, port)
+    let line = "${spec} ssh-ed25519 ${std.enc.base64_str(hostkey_blob, .Standard)}"
+    let existing = try { std.sys.Fs.read_text(path.clone())? } catch { _ => "".clone() }
+    if std.text.contains(existing.clone(), line.clone()) { return }
+    let next = if existing.len() == 0u64 { "${line}\n" } else if existing.ends_with("\n") { "${existing}${line}\n" } else { "${existing}\n${line}\n" }
+    let _ = try { std.sys.write_text(path, next)?; true } catch { _ => false }
+}

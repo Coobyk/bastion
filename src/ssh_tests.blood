@@ -35,8 +35,42 @@ test "native ssh exec" {
         let text = try { std.sys.Fs.read_text(keyfile.clone())? } catch { _ => return }
         let k = bastion.keys.parse_private(text) ?? return
         let user = std.sys.Env.var("BASTION_SSH_TEST_USER") ?? "root"
-        let r = bastion.ssh.exec("127.0.0.1", port.to_u16(), user.clone(), k, "echo hello-from-native-ssh") ?? return
+        let khpath = "/tmp/bastion-ssh-accept-new-known-hosts"
+        let _ = try { std.sys.Fs.remove(khpath.clone())?; true } catch { _ => false }
+        let r = bastion.ssh.exec("127.0.0.1", port.to_u16(), user.clone(), k, "echo hello-from-native-ssh", khpath.clone(), "127.0.0.1".clone()) ?? return
         assert std.text.contains(r.output.clone(), "hello-from-native-ssh")
         assert r.exit_code == 0i32
+        let written = try { std.sys.Fs.read_text(khpath.clone())? } catch { _ => "".clone() }
+        assert std.text.contains(written, "127.0.0.1")
+    }
+}
+
+test "mismatched host key is rejected" {
+    provide { std.sys.Host } {
+        let a = bastion.keys.generate() ?? return
+        let b = bastion.keys.generate() ?? return
+        let blob_a = bastion.keys.pub_blob(a.public)
+        let blob_b = bastion.keys.pub_blob(b.public)
+        assert bastion.ssh.check_known_host("", "host", 22u16, blob_a.view_of()) == 0u8
+        let line = "host ssh-ed25519 ${bastion.keys.pub_blob_b64(a.public)}"
+        assert bastion.ssh.check_known_host(line, "host", 22u16, blob_a.view_of()) == 1u8
+        assert bastion.ssh.check_known_host(line, "host", 22u16, blob_b.view_of()) == 2u8
+        let pline = "[host]:2222 ssh-ed25519 ${bastion.keys.pub_blob_b64(a.public)}"
+        assert bastion.ssh.check_known_host(pline, "host", 2222u16, blob_a.view_of()) == 1u8
+        assert bastion.ssh.check_known_host(pline, "host", 2222u16, blob_b.view_of()) == 2u8
+
+        // Live mismatch against the test sshd, if configured.
+        let port_s = std.sys.Env.var("BASTION_SSH_TEST_PORT") ?? ""
+        if port_s.len() == 0u64 { return }
+        let port = std.num.parse_u64(port_s.clone()) ?? 0u64
+        let keyfile = std.sys.Env.var("BASTION_SSH_TEST_KEY") ?? ""
+        if keyfile.len() == 0u64 { return }
+        let ktext = try { std.sys.Fs.read_text(keyfile.clone())? } catch { _ => return }
+        let k = bastion.keys.parse_private(ktext) ?? return
+        let khpath = "/tmp/bastion-ssh-mismatch-known-hosts"
+        let bad = "[127.0.0.1]:${port} ssh-ed25519 ${bastion.keys.pub_blob_b64(b.public)}\n"
+        let _ = try { std.sys.write_text(khpath.clone(), bad)?; true } catch { _ => return }
+        let r = bastion.ssh.exec("127.0.0.1", port.to_u16(), "root".clone(), k, "echo SHOULD-NOT-RUN", khpath.clone(), "127.0.0.1".clone())
+        assert r is .None
     }
 }

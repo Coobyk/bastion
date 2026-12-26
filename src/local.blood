@@ -1200,7 +1200,7 @@ pub fn ssh_exec_host(c: Ctx, h: bastion.model.Host, command: str) -> Option<bast
     let addr = host_addr_text(h.clone())
     let port = if h.port.len() > 0u64 { std.num.parse_u64(h.port.clone()) ?? 22u64 } else { 22u64 }
     let user = if h.user.len() > 0u64 { h.user.clone() } else { std.sys.Env.var("USER") ?? "root" }
-    bastion.ssh.exec(addr, port.to_u16(), user, key, command)
+    bastion.ssh.exec(addr.clone(), port.to_u16(), user, key, command, known_hosts_path(c), addr)
 }
 
 fn finding(id: str, sev: str, cat: str, title: str, detail: str, path: str, host: str, fix: str, fixable: bool) -> bastion.model.Finding needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
