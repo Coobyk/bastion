@@ -1,0 +1,213 @@
+namespace bastion.keys
+
+pub struct Ed25519Key {
+    pub seed: [u8; 32]
+    pub public: [u8; 32]
+}
+
+fn put_u32(mut out: std.bytes.Bytes, v: u32) {
+    out.push_u32_be(v)
+}
+
+fn put_bytes_str(mut out: std.bytes.Bytes, b: [u8]) {
+    out.push_u32_be(b.len().to_u32())
+    out.push_bytes(b)
+}
+
+fn put_text_str(mut out: std.bytes.Bytes, s: str) {
+    let b: [u8] = s
+    put_bytes_str(mut out, b)
+}
+
+pub fn pub_blob(public: [u8; 32]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    put_text_str(mut b, "ssh-ed25519")
+    let key: [u8] = public
+    put_bytes_str(mut b, key)
+    b.into_vec()
+}
+
+pub fn pub_blob_b64(public: [u8; 32]) -> str {
+    let blob = pub_blob(public)
+    std.enc.base64_str(blob.view_of(), .Standard)
+}
+
+pub fn public_line(public: [u8; 32], comment: str) -> str {
+    let line = "ssh-ed25519 ${pub_blob_b64(public)}"
+    if comment.trim().len() > 0u64 { line.push(" ${comment.trim()}") }
+    line
+}
+
+pub fn fingerprint(public: [u8; 32]) -> str {
+    let blob = pub_blob(public)
+    let digest = std.crypto.sha256(blob.view_of())
+    let dbytes: [u8] = digest
+    let b64 = std.enc.base64_str(dbytes, .Standard)
+    let trimmed = ""
+    for part in b64.split("=") {
+        trimmed.push(part.clone())
+    }
+    "SHA256:${trimmed}"
+}
+
+fn split_ws(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in s.replace("\t", " ").split(" ") {
+        let w = part.trim()
+        if w.len() > 0u64 { out.push(w.clone()) }
+    }
+    out
+}
+
+/// Parse an "ssh-ed25519 <base64> [comment]" line into the 32-byte public key.
+pub fn parse_pub_line(line: str) -> Option<[u8; 32]> {
+    let w = split_ws(line.trim().clone())
+    if w.len() < 2u64 { return .None }
+    if w[0u64] != "ssh-ed25519" { return .None }
+    let blob = try { std.enc.base64_decode_vec(w[1u64], .Standard)? } catch { _ => return .None }
+    if blob.len() < 51u64 { return .None }
+    let out: [u8; 32] = [0u8; 32]
+    let i = 0u64
+    while i < 32u64 { out[i] = blob[19u64 + i]; i += 1u64 }
+    .Some(out)
+}
+
+pub fn fingerprint_from_line(line: str) -> str {
+    if parse_pub_line(line) is .Some(pk) { return fingerprint(pk) }
+    "".clone()
+}
+
+pub fn generate() -> Option<Ed25519Key> needs { std.sys.Random } {
+    let seed = try { std.crypto.ed25519_keygen()? } catch { _ => return .None }
+    let public = std.crypto.ed25519_public(seed)
+    .Some(Ed25519Key { seed, public })
+}
+
+fn checkint() -> u32 needs { std.sys.Random } {
+    let b = try { std.sys.Random.bytes(4u64)? } catch { _ => return 1u32 }
+    let v = ((b[0u64].to_u32()) << 24) | ((b[1u64].to_u32()) << 16) | ((b[2u64].to_u32()) << 8) | b[3u64].to_u32()
+    v
+}
+
+pub fn private_pem(key: Ed25519Key, comment: str) -> str needs { std.sys.Random } {
+    let blob = pub_blob(key.public)
+    let priv64: Vec<u8> = []
+    let seed_bytes: [u8] = key.seed
+    let pub_bytes: [u8] = key.public
+    for i in 0..32u64 {
+        priv64.push(seed_bytes[i])
+    }
+    for i in 0..32u64 {
+        priv64.push(pub_bytes[i])
+    }
+    let sec = std.bytes.Bytes.new()
+    let ci = checkint()
+    put_u32(mut sec, ci)
+    put_u32(mut sec, ci)
+    put_text_str(mut sec, "ssh-ed25519")
+    let kb: [u8] = key.public
+    put_bytes_str(mut sec, kb)
+    let pv: [u8] = priv64
+    put_bytes_str(mut sec, pv)
+    put_text_str(mut sec, comment.trim().clone())
+    // pad to 8-byte boundary
+    let pad = 1u8
+    while (sec.len() % 8u64) != 0u64 {
+        sec.push_byte(pad)
+        pad += 1u8
+    }
+    let out = std.bytes.Bytes.new()
+    out.push_str("openssh-key-v1\u{0000}")
+    put_text_str(mut out, "none")
+    put_text_str(mut out, "none")
+    put_text_str(mut out, "")
+    put_u32(mut out, 1u32)
+    put_bytes_str(mut out, blob.view_of())
+    let sec_bytes = sec.view_of()
+    put_bytes_str(mut out, sec_bytes)
+    let enc = std.enc.base64_str(out.view_of(), .Standard)
+    let pem = "-----BEGIN OPENSSH PRIVATE KEY-----\n"
+    let line = ""
+    let col = 0u64
+    for c in enc.chars() {
+        line.push_char(c)
+        col += 1u64
+        if col == 70u64 {
+            pem.push(line.clone())
+            pem.push("\n")
+            line = ""
+            col = 0u64
+        }
+    }
+    if line.len() > 0u64 {
+        pem.push(line.clone())
+        pem.push("\n")
+    }
+    pem.push("-----END OPENSSH PRIVATE KEY-----\n")
+    pem
+}
+
+fn rd_u32(data: [u8], pos: u64) -> u32 {
+    ((data[pos + 0u64].to_u32()) << 24) | ((data[pos + 1u64].to_u32()) << 16) | ((data[pos + 2u64].to_u32()) << 8) | data[pos + 3u64].to_u32()
+}
+
+fn slice32(data: [u8], off: u64) -> [u8; 32] {
+    let out: [u8; 32] = [0u8; 32]
+    for i in 0..32u64 { out[i] = data[off + i] }
+    out
+}
+
+/// Parse an unencrypted OpenSSH ed25519 private key.
+pub fn parse_private(text: str) -> Option<Ed25519Key> {
+    let body = ""
+    for line in text.lines() {
+        let t = line.trim()
+        if t.len() == 0u64 || t.starts_with("-----") { continue }
+        body.push(t.clone())
+    }
+    if body.len() == 0u64 { return .None }
+    let data = try { std.enc.base64_decode_vec(body, .Standard)? } catch { _ => return .None }
+    let n = data.len()
+    if n < 15u64 { return .None }
+    let magic = "openssh-key-v1\u{0000}"
+    let mb: [u8] = magic
+    let i = 0u64
+    while i < 15u64 {
+        if data[i] != mb[i] { return .None }
+        i += 1u64
+    }
+    let pos = 15u64
+    // cipher
+    let c_len = rd_u32(data.view_of(), pos).to_u64()
+    pos += 4u64 + c_len
+    // kdf
+    let k_len = rd_u32(data.view_of(), pos).to_u64()
+    pos += 4u64 + k_len
+    // kdf opts
+    let o_len = rd_u32(data.view_of(), pos).to_u64()
+    pos += 4u64 + o_len
+    // number of keys
+    pos += 4u64
+    // public key blob
+    let pb_len = rd_u32(data.view_of(), pos).to_u64()
+    pos += 4u64 + pb_len
+    // private section
+    let ps_len = rd_u32(data.view_of(), pos).to_u64()
+    let ps_start = pos + 4u64
+    if ps_start + ps_len > n { return .None }
+    let p = ps_start
+    p += 8u64 // checkint x2
+    let kt_len = rd_u32(data.view_of(), p).to_u64()
+    let kt_start = p + 4u64
+    let kt_end = kt_start + kt_len
+    p = kt_end
+    let pu_len = rd_u32(data.view_of(), p).to_u64()
+    let pu_start = p + 4u64
+    p = pu_start + pu_len
+    let pr_len = rd_u32(data.view_of(), p).to_u64()
+    let pr_start = p + 4u64
+    if pr_start + pr_len > n || pr_len < 64u64 { return .None }
+    let seed = slice32(data.view_of(), pr_start)
+    let public = slice32(data.view_of(), pr_start + 32u64)
+    .Some(Ed25519Key { seed, public })
+}

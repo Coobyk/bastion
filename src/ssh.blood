@@ -1,0 +1,497 @@
+namespace bastion.ssh
+
+pub struct Conn {
+    pub fd: std.os.Fd
+    pub rx: Vec<u8>
+    pub enc: bool
+    pub tx_iv: [u8; 12]
+    pub rx_iv: [u8; 12]
+    pub tx_key: [u8; 16]
+    pub rx_key: [u8; 16]
+}
+
+fn put_text(mut out: std.bytes.Bytes, s: str) needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let b: [u8] = s
+    put_bytes_str(mut out, b)
+}
+
+fn put_u32_be(mut out: std.bytes.Bytes, v: u32) needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    out.push_u32_be(v)
+}
+
+fn put_bytes_str(mut out: std.bytes.Bytes, data: [u8]) needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    out.push_u32_be(data.len().to_u32())
+    out.push_bytes(data)
+}
+
+fn rd_u32_be(data: [u8], pos: u64) -> u32 needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    ((data[pos + 0u64].to_u32()) << 24) | ((data[pos + 1u64].to_u32()) << 16) | ((data[pos + 2u64].to_u32()) << 8) | data[pos + 3u64].to_u32()
+}
+
+fn fill_rx(mut c: Conn) -> bool needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let buf = std.bytes.Bytes.new()
+    let n = try { std.sys.Net.recv_upto(c.fd, mut buf, 65536u64)? } catch { _ => return false }
+    if n == 0u64 { return false }
+    let v = buf.view_of()
+    let i = 0u64
+    while i < v.len() {
+        c.rx.push(v[i])
+        i += 1u64
+    }
+    true
+}
+
+fn read_exact(mut c: Conn, n: u64) -> Option<Vec<u8>> needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    while c.rx.len() < n {
+        if !fill_rx(mut c) { return .None }
+    }
+    let out: Vec<u8> = []
+    let i = 0u64
+    while i < n { out.push(c.rx[i]); i += 1u64 }
+    let rest: Vec<u8> = []
+    let j = n
+    while j < c.rx.len() { rest.push(c.rx[j]); j += 1u64 }
+    c.rx = rest
+    .Some(out)
+}
+
+fn inc_iv(mut iv: [u8; 12]) needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let i = 11u64
+    while i >= 4u64 {
+        iv[i] += 1u8
+        if iv[i] != 0u8 { break }
+        if i == 4u64 { break }
+        i -= 1u64
+    }
+}
+
+fn send_all(mut c: Conn, bytes: [u8]) -> bool needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    try { std.sys.Net.send(c.fd, bytes)?; true } catch { _ => false }
+}
+
+fn send_packet(mut c: Conn, payload: Vec<u8>) -> bool needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let block = if c.enc { 16u64 } else { 8u64 }
+    let total = 4u64 + 1u64 + payload.len()
+    let pad = block - (total % block)
+    if pad < 4u64 { pad += block }
+    let plen = (payload.len() + 1u64 + pad).to_u32()
+    let body = std.bytes.Bytes.new()
+    body.push_u32_be(plen)
+    body.push_byte(pad.to_u8())
+    for b in payload { body.push_byte(b) }
+    let k = 0u64
+    while k < pad { body.push_byte(0u8); k += 1u64 }
+    if !c.enc {
+        return send_all(mut c, body.view_of())
+    }
+    let full = body.view_of()
+    let aad = full[0u64..4u64]
+    let plain = full[4u64..full.len()]
+    inc_iv(mut c.tx_iv)
+    let sealed = std.bytes.Bytes.new()
+    let ok = try { std.crypto.aes_gcm_seal(c.tx_key, c.tx_iv, aad, plain, mut sealed)?; true } catch { _ => false }
+    if !ok { return false }
+    if !send_all(mut c, aad) { return false }
+    send_all(mut c, sealed.view_of())
+}
+
+fn read_packet(mut c: Conn) -> Option<Vec<u8>> needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let hdr = match read_exact(mut c, 4u64) { .Some(v) => v, .None => return .None }
+    let len = rd_u32_be(hdr.view_of(), 0u64).to_u64()
+    if len == 0u64 || len > 65536u64 { return .None }
+    if c.enc {
+        let sealed = match read_exact(mut c, len + 16u64) { .Some(v) => v, .None => return .None }
+        inc_iv(mut c.rx_iv)
+        let out = std.bytes.Bytes.new()
+        let ok = try { std.crypto.aes_gcm_open(c.rx_key, c.rx_iv, hdr.view_of(), sealed.view_of(), mut out)?; true } catch { _ => false }
+        if !ok { return .None }
+        let body = out.view_of()
+        if body.len() < 1u64 { return .None }
+        let pad = body[0u64].to_u64()
+        if pad + 1u64 > body.len() { return .None }
+        let end = body.len() - pad
+        let payload: Vec<u8> = []
+        let i = 1u64
+        while i < end { payload.push(body[i]); i += 1u64 }
+        return .Some(payload)
+    }
+    let body = match read_exact(mut c, len) { .Some(v) => v, .None => return .None }
+    if body.len() < 1u64 { return .None }
+    let pad = body[0u64].to_u64()
+    if pad + 1u64 > body.len() { return .None }
+    let end = body.len() - pad
+    let payload: Vec<u8> = []
+    let i = 1u64
+    while i < end { payload.push(body[i]); i += 1u64 }
+    .Some(payload)
+}
+
+fn srange(data: [u8], pos: u64) -> (u64, u64, u64) needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let n = rd_u32_be(data, pos).to_u64()
+    (pos + 4u64, pos + 4u64 + n, pos + 4u64 + n)
+}
+
+fn read_line(mut c: Conn) -> Option<str> needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    while true {
+        let i = 0u64
+        let found = false
+        while i < c.rx.len() {
+            if c.rx[i] == 10u8 { found = true; break }
+            i += 1u64
+        }
+        if found {
+            let line: Vec<u8> = []
+            let k = 0u64
+            while k < i { line.push(c.rx[k]); k += 1u64 }
+            let rest: Vec<u8> = []
+            let j = i + 1u64
+            while j < c.rx.len() { rest.push(c.rx[j]); j += 1u64 }
+            c.rx = rest
+            let s = try { std.text.from_utf8(line)? } catch { _ => return .None }
+            return .Some(s.trim().clone())
+        }
+        if !fill_rx(mut c) { return .None }
+    }
+    .None
+}
+
+fn disconnect(move c: Conn) needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    std.sys.Net.close_quiet(move c.fd)
+}
+
+fn to_u32_4(b: Vec<u8>) -> u32 needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    if b.len() < 4u64 { return 0u32 }
+    rd_u32_be(b.view_of(), 0u64)
+}
+
+fn arr16(v: Vec<u8>) -> [u8; 16] needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let out: [u8; 16] = [0u8; 16]
+    let i = 0u64
+    while i < 16u64 && i < v.len() { out[i] = v[i]; i += 1u64 }
+    out
+}
+
+fn arr12(v: Vec<u8>) -> [u8; 12] needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let out: [u8; 12] = [0u8; 12]
+    let i = 0u64
+    while i < 12u64 && i < v.len() { out[i] = v[i]; i += 1u64 }
+    out
+}
+
+fn arr32(v: Vec<u8>) -> [u8; 32] needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let out: [u8; 32] = [0u8; 32]
+    let i = 0u64
+    while i < 32u64 && i < v.len() { out[i] = v[i]; i += 1u64 }
+    out
+}
+
+fn put_mpint(mut b: std.bytes.Bytes, raw: [u8]) needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let first = 0u64
+    while first < raw.len() && raw[first] == 0u8 { first += 1u64 }
+    let vlen = raw.len() - first
+    if vlen == 0u64 { b.push_u32_be(0u32); return }
+    let neg = raw[first] >= 128u8
+    let need = if neg { vlen + 1u64 } else { vlen }
+    b.push_u32_be(need.to_u32())
+    if neg { b.push_byte(0u8) }
+    b.push_bytes(raw[first..raw.len()])
+}
+
+fn kexinit_payload() -> Option<Vec<u8>> needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let cookie = try { std.sys.Random.bytes(16u64)? } catch { _ => return .None }
+    if cookie.len() < 16u64 { return .None }
+    let b = std.bytes.Bytes.new()
+    b.push_byte(20u8)
+    let i = 0u64
+    while i < 16u64 { b.push_byte(cookie[i]); i += 1u64 }
+    put_text(mut b, "curve25519-sha256")
+    put_text(mut b, "ssh-ed25519")
+    put_text(mut b, "aes128-gcm@openssh.com")
+    put_text(mut b, "aes128-gcm@openssh.com")
+    put_text(mut b, "hmac-sha2-256")
+    put_text(mut b, "hmac-sha2-256")
+    put_text(mut b, "none")
+    put_text(mut b, "none")
+    put_text(mut b, "")
+    put_text(mut b, "")
+    b.push_byte(0u8)
+    b.push_u32_be(0u32)
+    .Some(b.into_vec())
+}
+
+fn exchange_hash(vc: str, vs: str, ic: Vec<u8>, is: Vec<u8>, ks: [u8], qc: [u8], qs: [u8], kraw: [u8]) -> [u8; 32] needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let b = std.bytes.Bytes.new()
+    let vcb: [u8] = vc
+    put_bytes_str(mut b, vcb)
+    let vsb: [u8] = vs
+    put_bytes_str(mut b, vsb)
+    put_bytes_str(mut b, ic.view_of())
+    put_bytes_str(mut b, is.view_of())
+    put_bytes_str(mut b, ks)
+    put_bytes_str(mut b, qc)
+    put_bytes_str(mut b, qs)
+    put_mpint(mut b, kraw)
+    std.crypto.sha256(b.view_of())
+}
+
+fn derive(kraw: [u8], h: [u8], letter: u8, sid: [u8], want: u64) -> Vec<u8> needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let m1 = std.bytes.Bytes.new()
+    put_mpint(mut m1, kraw)
+    m1.push_bytes(h)
+    m1.push_byte(letter)
+    m1.push_bytes(sid)
+    let d1 = std.crypto.sha256(m1.view_of())
+    let d1b: [u8] = d1
+    let out: Vec<u8> = []
+    let i = 0u64
+    while i < 32u64 { out.push(d1b[i]); i += 1u64 }
+    while out.len() < want {
+        let m2 = std.bytes.Bytes.new()
+        put_mpint(mut m2, kraw)
+        m2.push_bytes(h)
+        m2.push_bytes(out.view_of())
+        let dn = std.crypto.sha256(m2.view_of())
+        let dnb: [u8] = dn
+        let j = 0u64
+        while j < 32u64 { out.push(dnb[j]); j += 1u64 }
+    }
+    let trimmed: Vec<u8> = []
+    let k = 0u64
+    while k < want { trimmed.push(out[k]); k += 1u64 }
+    trimmed
+}
+
+fn arr64(v: Vec<u8>) -> [u8; 64] needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let out: [u8; 64] = [0u8; 64]
+    let i = 0u64
+    while i < 64u64 && i < v.len() { out[i] = v[i]; i += 1u64 }
+    out
+}
+
+pub struct ExecResult {
+    pub output: str
+    pub exit_code: i32
+    pub host_fingerprint: str
+}
+
+fn dial(host: str, port: u16) -> Option<std.os.Fd> needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let ips = try { std.sys.Dns.resolve(host)? } catch { _ => return .None }
+    let addrs = try { std.sys.SocketAddr.from_dns(ips, port)? } catch { _ => return .None }
+    for a in addrs {
+        let r = try { std.sys.Net.connect(a, .None)? } catch { _ => continue }
+        return .Some(r)
+    }
+    .None
+}
+
+pub fn exec(host: str, port: u16, user: str, key: bastion.keys.Ed25519Key, command: str) -> Option<ExecResult> needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let fd = match dial(host.clone(), port) { .Some(f) => f, .None => return .None }
+    let c = Conn {
+        fd
+        rx: []
+        enc: false
+        tx_iv: [0u8; 12]
+        rx_iv: [0u8; 12]
+        tx_key: [0u8; 16]
+        rx_key: [0u8; 16]
+    }
+    let vc = "SSH-2.0-Bastion_0.2".clone()
+    if !send_all(mut c, "SSH-2.0-Bastion_0.2\r\n") { disconnect(move c); return .None }
+    let vs = ""
+    let got_ver = false
+    let tries = 0u64
+    while tries < 20u64 {
+        let line = match read_line(mut c) { .Some(l) => l, .None => { disconnect(move c); return .None } }
+        tries += 1u64
+        if line.starts_with("SSH-") {
+            vs = line.clone()
+            got_ver = true
+            break
+        }
+    }
+    if !got_ver { disconnect(move c); return .None }
+    let ic = match kexinit_payload() { .Some(v) => v, .None => { disconnect(move c); return .None } }
+    if !send_packet(mut c, ic.clone()) { disconnect(move c); return .None }
+    let is = match read_packet(mut c) { .Some(v) => v, .None => { disconnect(move c); return .None } }
+    if is.len() == 0u64 || is[0] != 20u8 { disconnect(move c); return .None }
+    let eph = try { std.sys.Random.bytes(32u64)? } catch { _ => Vec.new<u8>() }
+    if eph.len() < 32u64 { disconnect(move c); return .None }
+    let eph32 = arr32(eph)
+    let qc = std.crypto.x25519_public(eph32)
+    let p30 = std.bytes.Bytes.new()
+    p30.push_byte(30u8)
+    let qcb: [u8] = qc
+    put_bytes_str(mut p30, qcb)
+    if !send_packet(mut c, p30.into_vec()) { disconnect(move c); return .None }
+    let reply = match read_packet(mut c) { .Some(v) => v, .None => { disconnect(move c); return .None } }
+    if reply.len() < 1u64 || reply[0] != 31u8 { disconnect(move c); return .None }
+    let (ks_s, ks_e, pos1) = srange(reply.view_of(), 1u64)
+    let ks: Vec<u8> = []
+    let i = ks_s
+    while i < ks_e { ks.push(reply[i]); i += 1u64 }
+    let (qs_s, qs_e, pos2) = srange(reply.view_of(), pos1)
+    let qsv: Vec<u8> = []
+    let j = qs_s
+    while j < qs_e { qsv.push(reply[j]); j += 1u64 }
+    let (sig_s, sig_e, pos3) = srange(reply.view_of(), pos2)
+    let sig: Vec<u8> = []
+    let k2 = sig_s
+    while k2 < sig_e { sig.push(reply[k2]); k2 += 1u64 }
+    let (hk_t_s, hk_t_e, hp1) = srange(ks.view_of(), 0u64)
+    let (hk_s, hk_e, hp2) = srange(ks.view_of(), hp1)
+    if hk_e - hk_s != 32u64 { disconnect(move c); return .None }
+    let hkv: Vec<u8> = []
+    let h1 = hk_s
+    while h1 < hk_e { hkv.push(ks[h1]); h1 += 1u64 }
+    let hostkey = arr32(hkv)
+    let shared_opt: Option<[u8; 32]> = try { Option.Some(std.crypto.x25519_shared(eph32, arr32(qsv.clone()))?) } catch { _ => Option.None }
+    let shared = match shared_opt { .Some(v) => v, .None => { disconnect(move c); return .None } }
+    let h = exchange_hash(vc.clone(), vs.clone(), ic.clone(), is.clone(), ks.view_of(), qcb, arr32(qsv.clone()), shared)
+    let (st_s, st_e, sp1) = srange(sig.view_of(), 0u64)
+    let (sg_s, sg_e, sp2) = srange(sig.view_of(), sp1)
+    if sg_e - sg_s != 64u64 { disconnect(move c); return .None }
+    let sgv: Vec<u8> = []
+    let s1 = sg_s
+    while s1 < sg_e { sgv.push(sig[s1]); s1 += 1u64 }
+    let sig64 = arr64(sgv)
+    let hb: [u8] = h
+    let chk = std.crypto.ed25519_verify_bytes(hostkey, hb, sig64)
+    let sig_ok = match chk { .Valid => true, _ => false }
+    if !sig_ok { disconnect(move c); return .None }
+    let nk: Vec<u8> = []
+    nk.push(21u8)
+    if !send_packet(mut c, nk) { disconnect(move c); return .None }
+    let nkr = match read_packet(mut c) { .Some(v) => v, .None => { disconnect(move c); return .None } }
+    if nkr.len() == 0u64 || nkr[0] != 21u8 { disconnect(move c); return .None }
+    let kb: [u8] = shared
+    let sid: [u8] = h
+    let kc = derive(kb, sid, 67u8, sid, 16)
+    let kd = derive(kb, sid, 68u8, sid, 16)
+    let iva = derive(kb, sid, 65u8, sid, 12)
+    let ivb = derive(kb, sid, 66u8, sid, 12)
+    c.tx_key = arr16(kc)
+    c.rx_key = arr16(kd)
+    c.tx_iv = arr12(iva)
+    c.rx_iv = arr12(ivb)
+    c.enc = true
+    // service request: ssh-userauth
+    let sr = std.bytes.Bytes.new()
+    sr.push_byte(5u8)
+    put_text(mut sr, "ssh-userauth")
+    if !send_packet(mut c, sr.into_vec()) { disconnect(move c); return .None }
+    let sra = match read_packet(mut c) { .Some(v) => v, .None => { disconnect(move c); return .None } }
+    if sra.len() == 0u64 || sra[0] != 6u8 { disconnect(move c); return .None }
+    // publickey authentication
+    let pubblob = bastion.keys.pub_blob(key.public)
+    let ar = std.bytes.Bytes.new()
+    ar.push_byte(50u8)
+    put_text(mut ar, user.clone())
+    put_text(mut ar, "ssh-connection")
+    put_text(mut ar, "publickey")
+    ar.push_byte(0u8)
+    put_text(mut ar, "ssh-ed25519")
+    put_bytes_str(mut ar, pubblob.view_of())
+    if !send_packet(mut c, ar.into_vec()) { disconnect(move c); return .None }
+    let auth_reply = match read_packet(mut c) { .Some(v) => v, .None => { disconnect(move c); return .None } }
+    if auth_reply.len() == 0u64 { disconnect(move c); return .None }
+    let authed = auth_reply[0] == 52u8
+    if auth_reply[0] == 60u8 {
+        let data = std.bytes.Bytes.new()
+        let sidb: [u8] = sid
+        put_bytes_str(mut data, sidb)
+        data.push_byte(50u8)
+        put_text(mut data, user.clone())
+        put_text(mut data, "ssh-connection")
+        put_text(mut data, "publickey")
+        data.push_byte(1u8)
+        put_text(mut data, "ssh-ed25519")
+        put_bytes_str(mut data, pubblob.view_of())
+        let sig = std.crypto.ed25519_sign_bytes(key.seed, data.view_of())
+        let sigb: [u8] = sig
+        let sigblob = std.bytes.Bytes.new()
+        put_text(mut sigblob, "ssh-ed25519")
+        put_bytes_str(mut sigblob, sigb)
+        let ar2 = std.bytes.Bytes.new()
+        ar2.push_byte(50u8)
+        put_text(mut ar2, user.clone())
+        put_text(mut ar2, "ssh-connection")
+        put_text(mut ar2, "publickey")
+        ar2.push_byte(1u8)
+        put_text(mut ar2, "ssh-ed25519")
+        put_bytes_str(mut ar2, pubblob.view_of())
+        put_bytes_str(mut ar2, sigblob.view_of())
+        if !send_packet(mut c, ar2.into_vec()) { disconnect(move c); return .None }
+        let ar3 = match read_packet(mut c) { .Some(v) => v, .None => { disconnect(move c); return .None } }
+        if ar3.len() == 0u64 || ar3[0] != 52u8 { disconnect(move c); return .None }
+        authed = true
+    }
+    if !authed { disconnect(move c); return .None }
+    // open session channel
+    let co = std.bytes.Bytes.new()
+    co.push_byte(90u8)
+    put_text(mut co, "session")
+    co.push_u32_be(0u32)
+    co.push_u32_be(2097152u32)
+    co.push_u32_be(32768u32)
+    if !send_packet(mut c, co.into_vec()) { disconnect(move c); return .None }
+    let conf = match read_packet(mut c) { .Some(v) => v, .None => { disconnect(move c); return .None } }
+    if conf.len() < 9u64 || conf[0] != 91u8 { disconnect(move c); return .None }
+    let ch = rd_u32_be(conf.view_of(), 5u64)
+    // exec request
+    let ex = std.bytes.Bytes.new()
+    ex.push_byte(98u8)
+    ex.push_u32_be(ch)
+    put_text(mut ex, "exec")
+    ex.push_byte(1u8)
+    put_text(mut ex, command.clone())
+    if !send_packet(mut c, ex.into_vec()) { disconnect(move c); return .None }
+    let exr = match read_packet(mut c) { .Some(v) => v, .None => { disconnect(move c); return .None } }
+    if exr.len() == 0u64 || exr[0] != 99u8 { disconnect(move c); return .None }
+    // collect channel output
+    let out: Vec<u8> = []
+    let exit_code = -1i32
+    let done = false
+    while !done {
+        let p = match read_packet(mut c) { .Some(v) => v, .None => break }
+        if p.len() == 0u64 { continue }
+        let t = p[0]
+        if t == 94u8 && p.len() >= 9u64 {
+            let (ds, de, dn) = srange(p.view_of(), 5u64)
+            let i = ds
+            while i < de { out.push(p[i]); i += 1u64 }
+        } else if t == 95u8 && p.len() >= 13u64 {
+            let (ds, de, dn) = srange(p.view_of(), 9u64)
+            let i = ds
+            while i < de { out.push(p[i]); i += 1u64 }
+        } else if t == 98u8 && p.len() >= 9u64 {
+            let (rs, re, rp) = srange(p.view_of(), 5u64)
+            if range_eq(p.view_of(), rs, re, "exit-status") && rp + 5u64 <= p.len() {
+                exit_code = rd_u32_be(p.view_of(), rp + 1u64).to_i32()
+            }
+        } else if t == 97u8 {
+            done = true
+        }
+    }
+    let cl = std.bytes.Bytes.new()
+    cl.push_byte(97u8)
+    cl.push_u32_be(ch)
+    let _ = send_packet(mut c, cl.into_vec())
+    let outstr = try { std.text.from_utf8(out)? } catch { _ => "".clone() }
+    let fp = bastion.keys.fingerprint(hostkey)
+    disconnect(move c)
+    .Some(ExecResult { output: outstr, exit_code, host_fingerprint: fp })
+}
+
+fn range_eq(data: [u8], s: u64, e: u64, want: str) -> bool needs { std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let wb: [u8] = want
+    if e - s != wb.len() { return false }
+    let i = 0u64
+    while i < wb.len() {
+        if data[s + i] != wb[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+
+

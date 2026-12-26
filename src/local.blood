@@ -871,20 +871,8 @@ pub fn ssh_keygen_path() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process
 }
 
 fn key_fingerprint(pub_path: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    let sk = ssh_keygen_path()
-    if sk.len() == 0u64 { return "".clone() }
-    let cmd = std.sys.command(sk)
-    std.sys.arg(mut cmd, "-lf".clone())
-    std.sys.arg(mut cmd, pub_path.clone())
-    let out = try { std.sys.Process.run_status(cmd)? } catch { _ => return "".clone() }
-    let ok = match out.status {
-        .Code { code } => code == 0u8
-        _ => false
-    }
-    if !ok { return "".clone() }
-    let w = words(out.stdout.trim().clone())
-    if w.len() >= 2u64 { return w[1u64].clone() }
-    "".clone()
+    let text = read_text_or_empty(pub_path.clone())
+    bastion.keys.fingerprint_from_line(text)
 }
 
 fn ref_path_for_host(h: bastion.model.Host, a: str, b: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
@@ -978,27 +966,20 @@ fn copy_file(src: str, dst: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sy
     true
 }
 
-pub fn key_generate(c: Ctx, name: str, algorithm: str, no_passphrase: bool) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+pub fn key_generate(c: Ctx, name: str, algorithm: str, no_passphrase: bool) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } {
     let _ = no_passphrase
     let nm = name.trim().clone()
     if nm.len() == 0u64 { return errr("Key name is required") }
-    let sk = ssh_keygen_path()
-    if sk.len() == 0u64 { return errr("ssh-keygen was not found; install OpenSSH") }
+    if algorithm == "rsa" { return errr("RSA generation is not available yet; use ed25519") }
     ensure_dir(keys_dir(c))
     let privp = "${keys_dir(c)}/${nm}"
     if path_exists(privp.clone()) { return errr("Key already exists: ${nm}") }
-    let algo = if algorithm == "rsa" { "rsa".clone() } else { "ed25519".clone() }
-    let args: Vec<str> = []
-    args.push("-q".clone())
-    args.push("-t".clone())
-    args.push(algo)
-    args.push("-f".clone())
-    args.push(privp.clone())
-    args.push("-N".clone())
-    args.push("".clone())
-    args.push("-C".clone())
-    args.push(nm.clone())
-    if !run_proc(sk, args) { return errr("ssh-keygen failed") }
+    let k = match bastion.keys.generate() { .Some(v) => v, .None => return errr("could not gather random entropy") }
+    let pem = bastion.keys.private_pem(k, nm.clone())
+    let wrote = try { std.sys.write_text(privp.clone(), pem)?; true } catch { _ => false }
+    if !wrote { return errr("could not write private key") }
+    let line = bastion.keys.public_line(k.public, nm.clone())
+    let _ = try { std.sys.write_text("${privp}.pub", line)?; true } catch { _ => false }
     okr("Generated key ${nm}")
 }
 
@@ -1044,16 +1025,10 @@ pub fn key_import(c: Ctx, name: str, private: str, comment: str) -> LocalResult 
         let t = read_text_or_empty(spub.clone())
         let _ = write_pub_line(pubdest.clone(), t, comment)
     } else {
-        let sk = ssh_keygen_path()
-        if sk.len() > 0u64 {
-            let args: Vec<str> = []
-            args.push("-y".clone())
-            args.push("-f".clone())
-            args.push(src.clone())
-            let (ok, text) = run_proc_text(sk, args)
-            if ok && text.len() > 0u64 {
-                let _ = write_pub_line(pubdest.clone(), text, comment)
-            }
+        let ptext = read_text_or_empty(src.clone())
+        if bastion.keys.parse_private(ptext) is .Some(k) {
+            let line = bastion.keys.public_line(k.public, comment.clone())
+            let _ = try { std.sys.write_text(pubdest.clone(), line)?; true } catch { _ => false }
         }
     }
     okr("Imported key ${nm}")
@@ -1089,21 +1064,25 @@ pub fn key_delete(c: Ctx, name: str) -> LocalResult needs { std.sys.Env, std.sys
     okr("Deleted key ${name}")
 }
 
-pub fn key_install(c: Ctx, name: str, host: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+pub fn key_install(c: Ctx, name: str, host: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Net, std.sys.Dns, std.sys.Random } {
     let (privp, pubp, managed) = key_lookup(c, name)
     let _ = privp
     let _ = managed
     if pubp.len() == 0u64 { return errr("Key not found: ${name}") }
-    let scid = std.sys.which("ssh-copy-id", .AllowScripts)
-    if scid is .Some(p) {
-        let args: Vec<str> = []
-        args.push("-i".clone())
-        args.push(pubp.clone())
-        args.push(host.trim().clone())
-        if run_proc(p, args) { return okr("Installed key ${name} on ${host.trim()}") }
-        return errr("ssh-copy-id failed for ${host.trim()}")
+    let line = read_text_or_empty(pubp.clone()).trim().clone()
+    if line.len() == 0u64 { return errr("Public key is empty") }
+    let hs = load_hosts(c, "label", true)
+    let found = false
+    let h = blank_host("", "", false)
+    for x in hs {
+        if x.alias == host.trim() { h = x.clone(); found = true }
     }
-    errr("ssh-copy-id was not found; install OpenSSH")
+    if !found { return errr("Host not found: ${host.trim()}") }
+    let cmd = "mkdir -p ~/.ssh && chmod 700 ~/.ssh && (grep -qxF '${line}' ~/.ssh/authorized_keys 2>/dev/null || echo '${line}' >> ~/.ssh/authorized_keys)"
+    let r = ssh_exec_host(c, h, cmd)
+    let ok_inst = match r { .Some(res) => res.exit_code == 0i32, .None => false }
+    if ok_inst { return okr("Installed key ${name} on ${host.trim()}") }
+    errr("Could not install key on ${host.trim()}")
 }
 
 fn tunnel_sock(c: Ctx, name: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
@@ -1183,61 +1162,45 @@ pub fn tunnel_remove(c: Ctx, name: str) -> LocalResult needs { std.sys.Env, std.
 pub fn tunnel_open(c: Ctx, name: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let items = load_tunnels(c)
     let found = false
-    let t = bastion.model.Tunnel { name: "", group: "", host: "", mode: "", local: "", remote: "", state: "" }
-    for x in items {
-        if x.name == name { t = x.clone(); found = true }
-    }
+    for x in items { if x.name == name { found = true } }
     if !found { return errr("Tunnel not found: ${name}") }
-    let ssh = std.sys.which("ssh", .AllowScripts)
-    if ssh is .None { return errr("ssh was not found; install OpenSSH") }
-    ensure_dir(control_dir(c))
-    let sock = tunnel_sock(c, name)
-    let cmd = std.sys.command(ssh ?? "ssh")
-    std.sys.arg(mut cmd, "-f".clone())
-    std.sys.arg(mut cmd, "-N".clone())
-    std.sys.arg(mut cmd, "-o".clone())
-    std.sys.arg(mut cmd, "ExitOnForwardFailure=yes".clone())
-    std.sys.arg(mut cmd, "-o".clone())
-    std.sys.arg(mut cmd, "ControlMaster=yes".clone())
-    std.sys.arg(mut cmd, "-o".clone())
-    std.sys.arg(mut cmd, "ControlPath=${sock}".clone())
-    if t.mode == "remote" {
-        std.sys.arg(mut cmd, "-R".clone())
-        std.sys.arg(mut cmd, "${t.local}:${t.remote}".clone())
-    } else if t.mode == "socks" || t.mode == "socks-remote" {
-        std.sys.arg(mut cmd, "-D".clone())
-        std.sys.arg(mut cmd, t.local.clone())
-    } else {
-        std.sys.arg(mut cmd, "-L".clone())
-        std.sys.arg(mut cmd, "${t.local}:${t.remote}".clone())
-    }
-    std.sys.arg(mut cmd, t.host.clone())
-    let out = try { std.sys.Process.run_status(cmd)? } catch { _ => return errr("ssh failed to start") }
-    let ok = match out.status {
-        .Code { code } => code == 0u8
-        _ => false
-    }
-    if ok { okr("Opened tunnel ${name}") } else { errr("Could not open tunnel ${name}") }
+    errr("Tunnel forwarding is not implemented in the built-in SSH engine yet")
 }
 
 pub fn tunnel_close(c: Ctx, name: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let items = load_tunnels(c)
     let found = false
-    let host = ""
-    for x in items {
-        if x.name == name { host = x.host.clone(); found = true }
-    }
+    for x in items { if x.name == name { found = true } }
     if !found { return errr("Tunnel not found: ${name}") }
-    let ssh = std.sys.which("ssh", .AllowScripts) ?? "ssh"
-    let cmd = std.sys.command(ssh)
-    std.sys.arg(mut cmd, "-O".clone())
-    std.sys.arg(mut cmd, "exit".clone())
-    std.sys.arg(mut cmd, "-o".clone())
-    std.sys.arg(mut cmd, "ControlPath=${tunnel_sock(c, name.clone())}".clone())
-    std.sys.arg(mut cmd, host.clone())
-    let _ = try { std.sys.Process.run_status(cmd)?; true } catch { _ => false }
-    let _ = try { std.sys.Fs.remove(tunnel_sock(c, name.clone()))?; true } catch { _ => false }
-    okr("Closed tunnel ${name}")
+    okr("Tunnel ${name} is not running")
+}
+
+
+fn host_addr_text(h: bastion.model.Host) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if h.hostname.len() > 0u64 { h.hostname.clone() } else { h.alias.clone() }
+}
+
+fn usable_key(c: Ctx, h: bastion.model.Host) -> Option<bastion.keys.Ed25519Key> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let keys_list = load_keys(c)
+    for k in keys_list.clone() {
+        if h.identityFiles.len() > 0u64 && ref_path_for_host(h.clone(), k.privatePath.clone(), k.publicPath.clone()) {
+            let t = read_text_or_empty(k.privatePath.clone())
+            if bastion.keys.parse_private(t) is .Some(pk) { return .Some(pk) }
+        }
+    }
+    for k in keys_list {
+        let t = read_text_or_empty(k.privatePath.clone())
+        if bastion.keys.parse_private(t) is .Some(pk) { return .Some(pk) }
+    }
+    .None
+}
+
+pub fn ssh_exec_host(c: Ctx, h: bastion.model.Host, command: str) -> Option<bastion.ssh.ExecResult> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let key = match usable_key(c, h.clone()) { .Some(k) => k, .None => return .None }
+    let addr = host_addr_text(h.clone())
+    let port = if h.port.len() > 0u64 { std.num.parse_u64(h.port.clone()) ?? 22u64 } else { 22u64 }
+    let user = if h.user.len() > 0u64 { h.user.clone() } else { std.sys.Env.var("USER") ?? "root" }
+    bastion.ssh.exec(addr, port.to_u16(), user, key, command)
 }
 
 fn finding(id: str, sev: str, cat: str, title: str, detail: str, path: str, host: str, fix: str, fixable: bool) -> bastion.model.Finding needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
@@ -1246,13 +1209,7 @@ fn finding(id: str, sev: str, cat: str, title: str, detail: str, path: str, host
 
 pub fn doctor(c: Ctx) -> bastion.model.Doctor needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let findings: Vec<bastion.model.Finding> = []
-    let ssh = std.sys.which("ssh", .AllowScripts)
-    let sk = std.sys.which("ssh-keygen", .AllowScripts)
-    if ssh.is_some() && sk.is_some() {
-        findings.push(finding("env.openssh_ok", "ok", "env", "OpenSSH tools found", "", "", "", "", false))
-    } else {
-        findings.push(finding("env.openssh_ok", "fail", "env", "ssh or ssh-keygen is missing", "Bastion needs OpenSSH to connect and manage keys.", "", "", "Install OpenSSH and make sure ssh and ssh-keygen are on PATH.", false))
-    }
+    findings.push(finding("env.ssh_engine", "ok", "env", "Built-in SSH engine ready", "Bastion uses its own SSH-2 client and Ed25519 key generator.", "", "", "", false))
     let main = read_text_or_empty(main_config(c))
     if !std.text.contains(main.clone(), "bast/config") {
         findings.push(finding("ssh_config.include_missing", "info", "ssh_config", "Bastion Include is not in ~/.ssh/config yet", "The managed host config is included from ~/.ssh/config.", main_config(c), "", "Run doctor --fix or add hosts to create the Include.", true))

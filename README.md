@@ -8,28 +8,29 @@ A desktop and Android GUI for managing SSH hosts and keys, written in
 Bastion carries its own built-in Blood backend: it parses and edits OpenSSH
 config (`~/.ssh/config` + `~/.ssh/bast/config`), keeps host metadata in
 `~/.config/bast/state.json`, manages keys, tunnels, and doctor checks directly.
-No `bast` CLI install is required — only OpenSSH (`ssh`, `ssh-keygen`).
+No separate CLI, `ssh`, or `ssh-keygen` install is required: the SSH-2 client
+(curve25519-sha256, ed25519 host keys, aes128-gcm, publickey auth, exec) and the
+Ed25519 key generator are built in.
 
 ## Features
 
 - **Hosts** — search, filter hidden hosts, sort (Smart / Label / Recent /
   Group), browse every host from `~/.ssh/config`, and inspect the full detail
   panel (hostname, user, port, auth, identity files, proxy jump, group, tags,
-  environment, notes, source, managed flags). Actions: Connect, Add, Edit,
-  Favorite/Unfavorite, Hide/Unhide, Promote to Bast-managed, Forget known host,
-  Delete.
+  environment, notes, source, managed flags). Actions: Connect (in-app native
+  SSH session), Add, Edit, Favorite/Unfavorite, Hide/Unhide, Promote to
+  Bast-managed, Forget known host, Delete.
 - **Keys** — list keys with algorithm, fingerprint, comment, paths, managed
   status, and the hosts that reference them. Actions: generate ed25519/RSA,
   import, comment, install on host, export, promote, show public key, delete.
-- **Tunnels** — named local/remote/socks forwards: add, open, close, remove.
-- **Doctor** — checks OpenSSH, `~/.ssh` permissions, config Include, missing
-  identity files, and keys, with one-click fixes.
+- **Tunnels** — named local/remote/socks forwards: add, list, remove (forwarding itself is not yet available in the built-in engine).
+- **Doctor** — checks `~/.ssh` permissions, config Include, missing identity
+  files, and keys, with one-click fixes.
 
 ## Requirements
 
 - [Blood](https://github.com/anomalyco/blood) 0.0.23 (`blood --version`)
 - Clang 16+ (Blood's C backend)
-- OpenSSH (`ssh`, `ssh-keygen`, `ssh-add`)
 
 ## Build and run
 

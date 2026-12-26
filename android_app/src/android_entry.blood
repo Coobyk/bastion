@@ -14,7 +14,7 @@ priv fn draw_app(s: bastion.App, mut v: ui.View<bastion.Msg>) {
     bastion.root_draw(s, mut v)
 }
 
-priv fn on_app(mut s: bastion.App, move msg: bastion.Msg, move cmds: ui.Cmds<bastion.Msg>) -> ui.Cmds<bastion.Msg> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+priv fn on_app(mut s: bastion.App, move msg: bastion.Msg, move cmds: ui.Cmds<bastion.Msg>) -> ui.Cmds<bastion.Msg> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Net, std.sys.Dns, std.sys.Random } {
     bastion.handle(mut s, move msg, mut cmds)
     move cmds
 }

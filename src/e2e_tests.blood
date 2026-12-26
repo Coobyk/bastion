@@ -1,6 +1,6 @@
 namespace bastion.e2e_tests
 
-fn send(mut app: bastion.App, move msg: bastion.Msg) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+fn send(mut app: bastion.App, move msg: bastion.Msg) needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Random } {
     let cmds = ui.Cmds.new<bastion.Msg>()
     bastion.handle(mut app, move msg, mut cmds)
 }
@@ -112,7 +112,7 @@ test "built-in backend full flow" {
         // Keys (requires OpenSSH ssh-keygen).
         send(mut app, .SetTab(.Keys))
         smoke_draw(app)
-        if bastion.local.ssh_keygen_path().len() > 0u64 {
+        {
             send(mut app, .OpenGenerateKey)
             send(mut app, .D1("e2etest"))
             send(mut app, .SubmitDialog)

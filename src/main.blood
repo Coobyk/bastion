@@ -6,7 +6,7 @@ pub fn main() -> u8 {
     }
 }
 
-fn run_app(move state: App) -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, ui.WindowHost } {
+fn run_app(move state: App) -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Random, ui.WindowHost } {
     let r = ui.app.Runner.open<ui.app.Main, Msg>()
     defer r.close()
     let s = move state

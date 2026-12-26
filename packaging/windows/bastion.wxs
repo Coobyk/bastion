@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Bastion" Manufacturer="Coobyk" Version="0.2.0.0" UpgradeCode="d11b6569-fcad-49d1-b68a-14ca43012167" Scope="perMachine">
+  <Package Name="Bastion" Manufacturer="Coobyk" Version="0.3.0.0" UpgradeCode="d11b6569-fcad-49d1-b68a-14ca43012167" Scope="perMachine">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Bastion is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Feature Id="Main" Title="Bastion" Level="1">

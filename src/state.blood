@@ -1,7 +1,7 @@
 namespace bastion
 
 @derive(Copy, Eq) pub enum Tab { Hosts, Keys, Tunnels, Doctor }
-@derive(Copy, Eq) pub enum Overlay { None, AddHost, EditHost, GenerateKey, ConfirmDeleteHost, ShowPublicKey, ImportKey, KeyComment, KeyInstall, KeyExport, ConfirmDeleteKey, AddTunnel, ConfirmRemoveTunnel }
+@derive(Copy, Eq) pub enum Overlay { None, AddHost, EditHost, GenerateKey, ConfirmDeleteHost, ShowPublicKey, ImportKey, KeyComment, KeyInstall, KeyExport, ConfirmDeleteKey, AddTunnel, ConfirmRemoveTunnel, Session }
 
 pub enum Msg {
     Boot
@@ -34,6 +34,8 @@ pub enum Msg {
     TunnelClose(str)
     TunnelRemove(str)
     RunDoctorFix
+    SessionInput(str)
+    SessionRun
     D1(str)
     D2(str)
     D3(str)
@@ -80,6 +82,9 @@ pub struct App {
     pub d5: str
     pub d6: str
     pub d7: str
+    pub sess_input: str
+    pub sess_output: str
+    pub sess_ok: bool
 }
 
 pub fn new_app() -> App {
@@ -116,6 +121,9 @@ pub fn new_app() -> App {
         d5: ""
         d6: ""
         d7: ""
+        sess_input: ""
+        sess_output: ""
+        sess_ok: true
     }
 }
 
@@ -293,7 +301,7 @@ fn clear_dialog(mut s: App) {
     s.d7 = ""
 }
 
-pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Random } {
     let _ = cmds
     let c = ctx_of(s)
     match move msg {
@@ -373,8 +381,32 @@ pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
         }
         .Connect => {
             if find_host(s, s.sel.clone()) is .Some(h) {
-                let r = local.connect(c, h.alias.clone())
-                apply_result(mut s, r)
+                s.sess_input = ""
+                s.sess_output = "Ready — type a command to run over native SSH."
+                s.sess_ok = true
+                s.overlay = .Session
+            }
+        }
+        .SessionInput(x) => { s.sess_input = x.clone() }
+        .SessionRun => {
+            if find_host(s, s.sel.clone()) is .Some(h) {
+                let cmd = s.sess_input.trim().clone()
+                if cmd.len() == 0u64 {
+                    s.sess_output = "Type a command first."
+                    s.sess_ok = false
+                } else {
+                    let r = local.ssh_exec_host(c, h.clone(), cmd)
+                    match r {
+                        .Some(res) => {
+                            s.sess_ok = res.exit_code == 0i32
+                            s.sess_output = if res.output.len() > 0u64 { res.output.clone() } else { "(no output)" }
+                        }
+                        .None => {
+                            s.sess_ok = false
+                            s.sess_output = "SSH connection or authentication failed for ${h.alias}"
+                        }
+                    }
+                }
             }
         }
         .ToggleShowHidden => {

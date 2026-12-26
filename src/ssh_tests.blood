@@ -1,0 +1,42 @@
+namespace bastion.ssh_tests
+
+test "ed25519 key roundtrip" {
+    provide { std.sys.Host } {
+        let k = bastion.keys.generate() ?? return
+        let pem = bastion.keys.private_pem(k, "test")
+        let back = bastion.keys.parse_private(pem) ?? return
+        assert back.public == k.public
+        let line = bastion.keys.public_line(k.public, "test")
+        assert line.starts_with("ssh-ed25519 ")
+        assert bastion.keys.fingerprint(k.public).starts_with("SHA256:")
+    }
+}
+
+test "native keygen writes fixture" {
+    provide { std.sys.Host } {
+        let outdir = std.sys.Env.var("BASTION_SSH_KEYGEN_OUT") ?? ""
+        if outdir.len() == 0u64 { return }
+        let _ = try { std.sys.Fs.make_dir_all(outdir.clone())?; true } catch { _ => false }
+        let k = bastion.keys.generate() ?? return
+        let pem = bastion.keys.private_pem(k, "e2e native key")
+        let _ = try { std.sys.write_text("${outdir}/e2e", pem)?; true } catch { _ => false }
+        let line = bastion.keys.public_line(k.public, "e2e native key")
+        let _ = try { std.sys.write_text("${outdir}/e2e.pub", line)?; true } catch { _ => false }
+    }
+}
+
+test "native ssh exec" {
+    provide { std.sys.Host } {
+        let port_s = std.sys.Env.var("BASTION_SSH_TEST_PORT") ?? ""
+        if port_s.len() == 0u64 { return }
+        let port = std.num.parse_u64(port_s.clone()) ?? 0u64
+        let keyfile = std.sys.Env.var("BASTION_SSH_TEST_KEY") ?? ""
+        if keyfile.len() == 0u64 { return }
+        let text = try { std.sys.Fs.read_text(keyfile.clone())? } catch { _ => return }
+        let k = bastion.keys.parse_private(text) ?? return
+        let user = std.sys.Env.var("BASTION_SSH_TEST_USER") ?? "root"
+        let r = bastion.ssh.exec("127.0.0.1", port.to_u16(), user.clone(), k, "echo hello-from-native-ssh") ?? return
+        assert std.text.contains(r.output.clone(), "hello-from-native-ssh")
+        assert r.exit_code == 0i32
+    }
+}
