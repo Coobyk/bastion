@@ -1,7 +1,8 @@
 namespace bastion.theme
 
-/// Palettes inspired by bast.sh: near-black midnight canvas, lavender accent,
-/// a green/amber/red status scale.
+/// Palette taken from the bast CLI TUI (apps/bast/internal/ui/view.go):
+/// primary #8B5CF6, text #E5E7EB, muted #6B7280, selection/surface #1F2937,
+/// success #10B981, error #EF4444. Flat terminal colours, no rounded chrome.
 pub struct Palette {
     pub bg: ui.Color
     pub panel: ui.Color
@@ -10,8 +11,8 @@ pub struct Palette {
     pub border: ui.Color
     pub text: ui.Color
     pub muted: ui.Color
-    pub accent: ui.Color
-    pub accent_soft: ui.Color
+    pub primary: ui.Color
+    pub primary_hover: ui.Color
     pub on_accent: ui.Color
     pub ok: ui.Color
     pub warn: ui.Color
@@ -23,21 +24,21 @@ pub struct Palette {
 
 pub fn dark() -> Palette {
     Palette {
-        bg: ui.Color.srgb(5u8, 8u8, 15u8, 1.0)
-        panel: ui.Color.srgb(10u8, 13u8, 18u8, 1.0)
-        surface: ui.Color.srgb(12u8, 15u8, 20u8, 1.0)
-        hover: ui.Color.srgb(22u8, 27u8, 36u8, 1.0)
-        border: ui.Color.srgb(31u8, 39u8, 51u8, 1.0)
-        text: ui.Color.srgb(232u8, 238u8, 246u8, 1.0)
-        muted: ui.Color.srgb(154u8, 168u8, 188u8, 1.0)
-        accent: ui.Color.srgb(198u8, 182u8, 242u8, 1.0)
-        accent_soft: ui.Color.srgb(43u8, 37u8, 68u8, 1.0)
-        on_accent: ui.Color.srgb(12u8, 12u8, 22u8, 1.0)
-        ok: ui.Color.srgb(63u8, 185u8, 80u8, 1.0)
-        warn: ui.Color.srgb(210u8, 153u8, 34u8, 1.0)
-        info: ui.Color.srgb(88u8, 166u8, 255u8, 1.0)
-        danger: ui.Color.srgb(248u8, 81u8, 73u8, 1.0)
-        danger_soft: ui.Color.srgb(58u8, 24u8, 27u8, 1.0)
-        scrim: ui.Color.srgb(0u8, 0u8, 0u8, 0.62)
+        bg: ui.Color.srgb(10u8, 12u8, 18u8, 1.0)
+        panel: ui.Color.srgb(15u8, 19u8, 28u8, 1.0)
+        surface: ui.Color.srgb(31u8, 41u8, 55u8, 1.0)
+        hover: ui.Color.srgb(31u8, 41u8, 55u8, 1.0)
+        border: ui.Color.srgb(31u8, 41u8, 55u8, 1.0)
+        text: ui.Color.srgb(229u8, 231u8, 235u8, 1.0)
+        muted: ui.Color.srgb(107u8, 114u8, 128u8, 1.0)
+        primary: ui.Color.srgb(139u8, 92u8, 246u8, 1.0)
+        primary_hover: ui.Color.srgb(124u8, 58u8, 237u8, 1.0)
+        on_accent: ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+        ok: ui.Color.srgb(16u8, 185u8, 129u8, 1.0)
+        warn: ui.Color.srgb(245u8, 158u8, 11u8, 1.0)
+        info: ui.Color.srgb(107u8, 114u8, 128u8, 1.0)
+        danger: ui.Color.srgb(239u8, 68u8, 68u8, 1.0)
+        danger_soft: ui.Color.srgb(58u8, 24u8, 26u8, 1.0)
+        scrim: ui.Color.srgb(0u8, 0u8, 0u8, 0.74)
     }
 }

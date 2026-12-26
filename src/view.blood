@@ -1,39 +1,64 @@
 namespace bastion
 
-fn action_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, kind: u8, move msg: Msg) {
-    let bg = if kind == 1u8 { p.accent } else if kind == 2u8 { p.danger_soft } else { p.hover }
-    let ink = if kind == 1u8 { p.on_accent } else if kind == 2u8 { p.danger } else { p.text }
-    let hover = if kind == 1u8 { ui.Color.mix_srgb(p.accent, ui.Color.srgb(255u8, 255u8, 255u8, 1.0), 0.12) } else if kind == 2u8 { ui.Color.mix_srgb(p.danger_soft, p.danger, 0.18) } else { p.border }
-    let border = if kind == 0u8 { p.border } else { bg }
-    let st = v.style(ui.Style { bg: .Some(bg), hover_bg: .Some(hover), radius: 0.0, pad: ui.Insets.xy(11.0, 5.0), border_w: 1.0, border: .Some(border), animate: true })
-    let tx = v.style(ui.Style { color: .Some(ink), font: ui.Font.sized(12.5, ui.FACE_MEDIUM) })
-    v.row(key, ui.Box { style: st, h: .Fixed(30.0), align: .Center }, |mut v| {
+fn mono(size: f32) -> ui.Font {
+    ui.Font.sized(size, ui.FACE_MONO)
+}
+
+fn text_style(mut v: ui.View<Msg>, color: ui.Color, size: f32) -> ui.StyleId {
+    v.style(ui.Style { color: .Some(color), font: mono(size) })
+}
+
+fn primary_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, move msg: Msg) {
+    let st = v.style(ui.Style { bg: .Some(p.primary), hover_bg: .Some(p.primary_hover), pad: ui.Insets.xy(10.0, 4.0) })
+    let tx = text_style(mut v, p.on_accent, 12.5)
+    v.row(key, ui.Box { style: st, h: .Fixed(26.0), align: .Center }, |mut v| {
         v.on_click(move msg)
         v.text("t", label, tx)
     })
 }
 
-fn tab_button(mut v: ui.View<Msg>, key: str, label: str, count: u64, p: theme.Palette, active: bool, move msg: Msg) {
-    let bg = if active { p.accent_soft } else { ui.Color.clear() }
-    let st = v.style(ui.Style { bg: .Some(bg), hover_bg: .Some(if active { p.accent_soft } else { p.hover }), radius: 0.0, pad: ui.Insets.xy(12.0, 6.0), animate: true })
-    let ink = if active { p.accent } else { p.muted }
-    let lbl = v.style(ui.Style { color: .Some(ink), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
-    let cnt = v.style(ui.Style { color: .Some(ink), font: ui.Font.sized(11.0, ui.FACE_REGULAR) })
-    v.row(key, ui.Box { style: st, h: .Fixed(32.0), align: .Center, gap: 6.0 }, |mut v| {
+fn link_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, move msg: Msg) {
+    let st = v.style(ui.Style { hover_bg: .Some(p.surface), pad: ui.Insets.xy(8.0, 4.0) })
+    let tx = text_style(mut v, p.primary, 12.5)
+    v.row(key, ui.Box { style: st, h: .Fixed(26.0), align: .Center }, |mut v| {
         v.on_click(move msg)
-        v.text("lbl", label, lbl)
-        if count > 0u64 {
-            v.text("n", "${count}", cnt)
-        }
+        v.text("t", label, tx)
     })
 }
 
-fn info_row(mut v: ui.View<Msg>, key: str, label: str, value: str, p: theme.Palette) {
+fn danger_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, move msg: Msg) {
+    let st = v.style(ui.Style { hover_bg: .Some(p.danger_soft), pad: ui.Insets.xy(8.0, 4.0) })
+    let tx = text_style(mut v, p.danger, 12.5)
+    v.row(key, ui.Box { style: st, h: .Fixed(26.0), align: .Center }, |mut v| {
+        v.on_click(move msg)
+        v.text("t", label, tx)
+    })
+}
+
+fn quiet_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, move msg: Msg) {
+    let st = v.style(ui.Style { hover_bg: .Some(p.surface), pad: ui.Insets.xy(6.0, 3.0) })
+    let tx = text_style(mut v, p.muted, 12.0)
+    v.row(key, ui.Box { style: st, h: .Fixed(24.0), align: .Center }, |mut v| {
+        v.on_click(move msg)
+        v.text("t", label, tx)
+    })
+}
+
+fn header_tab(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, active: bool, move msg: Msg) {
+    let st = v.style(ui.Style { hover_bg: .Some(p.surface), pad: ui.Insets.xy(5.0, 2.0) })
+    let tx = text_style(mut v, if active { p.primary } else { p.muted }, 13.0)
+    v.row(key, ui.Box { style: st, h: .Fixed(22.0), align: .Center }, |mut v| {
+        v.on_click(move msg)
+        v.text("t", label, tx)
+    })
+}
+
+fn kv_row(mut v: ui.View<Msg>, key: str, label: str, value: str, p: theme.Palette) {
     if value.len() == 0u64 { return }
-    let l = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD) })
-    let val = v.style(ui.Style { color: .Some(p.text), font: ui.Font.sized(13.0, ui.FACE_REGULAR) })
-    v.row(key, ui.Box { gap: 10.0, h: .Hug }, |mut v| {
-        v.col("lbl", ui.Box { w: .Fixed(130.0), h: .Hug }, |mut v| {
+    let l = text_style(mut v, p.muted, 12.0)
+    let val = text_style(mut v, p.text, 12.0)
+    v.row(key, ui.Box { gap: 8.0, h: .Hug }, |mut v| {
+        v.col("lbl", ui.Box { w: .Fixed(120.0), h: .Hug }, |mut v| {
             v.text("t", label, l)
         })
         v.col("val", ui.Box { w: .Fill, h: .Hug }, |mut v| {
@@ -43,265 +68,256 @@ fn info_row(mut v: ui.View<Msg>, key: str, label: str, value: str, p: theme.Pale
 }
 
 fn severity_label(sev: str) -> str {
-    if sev == "ok" { return "OK".clone() }
-    if sev == "warn" { return "WARN".clone() }
-    if sev == "fail" { return "FAIL".clone() }
-    if sev == "info" { return "INFO".clone() }
-    "—".clone()
+    if sev == "ok" { return "ok".clone() }
+    if sev == "warn" { return "warn".clone() }
+    if sev == "fail" { return "fail".clone() }
+    if sev == "info" { return "info".clone() }
+    "info".clone()
 }
 
 fn severity_color(sev: str, p: theme.Palette) -> ui.Color {
     if sev == "ok" { return p.ok }
     if sev == "warn" { return p.warn }
     if sev == "fail" { return p.danger }
-    p.info
+    p.muted
 }
 
-fn severity_chip(mut v: ui.View<Msg>, key: str, label: str, n: u64, color: ui.Color, p: theme.Palette) {
-    let st = v.style(ui.Style { bg: .Some(p.panel), radius: 0.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(10.0, 4.0) })
-    let tx = v.style(ui.Style { color: .Some(color), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
-    v.row(key, ui.Box { style: st, h: .Fixed(24.0), align: .Center, gap: 6.0 }, |mut v| {
-        v.text("l", label, tx)
-        v.text("n", "${n}", v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(11.5, ui.FACE_REGULAR) }))
-    })
-}
-
-fn draw_topbar(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
-    let st = v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(16.0, 0.0) })
-    let logo = v.style(ui.Style { bg: .Some(p.accent), radius: 0.0 })
-    let logo_tx = v.style(ui.Style { color: .Some(p.on_accent), font: ui.Font.sized(14.0, ui.FACE_BOLD) })
-    let title = v.style(ui.Style { color: .Some(p.text), font: ui.Font.sized(16.0, ui.FACE_BOLD) })
-    let sub = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
-    let ver = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(11.5, ui.FACE_MONO) })
-    v.row("topbar", ui.Box { h: .Fixed(54.0), w: .Fill, style: st, align: .Center, gap: 10.0 }, |mut v| {
-        v.col("logo", ui.Box { w: .Fixed(26.0), h: .Fixed(26.0), style: logo, align: .Center, justify: .Center }, |mut v| {
-            v.text("b", "B", logo_tx)
+fn draw_header(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
+    let chip_st = v.style(ui.Style { bg: .Some(p.primary), pad: ui.Insets.xy(6.0, 1.0) })
+    let chip_tx = text_style(mut v, p.on_accent, 13.0)
+    let ver_st = text_style(mut v, p.muted, 11.5)
+    v.row("header", ui.Box { h: .Fixed(40.0), w: .Fill, pad: ui.Insets.xy(10.0, 0.0), gap: 6.0, align: .Center }, |mut v| {
+        v.col("chip", ui.Box { style: chip_st, h: .Fixed(22.0), align: .Center, justify: .Center }, |mut v| {
+            v.text("t", " BASTION ", chip_tx)
         })
-        v.text("title", "bastion", title)
-        v.text("sub", "bast.sh GUI", sub)
+        v.spacer("gap", .Fixed(6.0), .Fixed(1.0))
+        header_tab(mut v, "tab-hosts", "[1] Hosts", p, s.tab is .Hosts, .SetTab(.Hosts))
+        header_tab(mut v, "tab-keys", "[2] Keys", p, s.tab is .Keys, .SetTab(.Keys))
+        header_tab(mut v, "tab-doctor", "[3] Doctor", p, s.tab is .Doctor, .SetTab(.Doctor))
         v.spacer("grow", .Fill, .Fixed(1.0))
-        tab_button(mut v, "tab-hosts", "Hosts", s.hosts.len(), p, s.tab is .Hosts, .SetTab(.Hosts))
-        tab_button(mut v, "tab-keys", "Keys", s.keys.len(), p, s.tab is .Keys, .SetTab(.Keys))
-        tab_button(mut v, "tab-doctor", "Doctor", s.doctor.fail + s.doctor.warn, p, s.tab is .Doctor, .SetTab(.Doctor))
-        action_button(mut v, "refresh-top", "Refresh", p, 0u8, .Refresh)
+        quiet_button(mut v, "refresh-top", "r refresh", p, .Refresh)
         if s.bast_version.len() > 0u64 {
-            v.text("ver", s.bast_version.clone(), ver)
+            v.text("ver", s.bast_version.clone(), ver_st)
         }
     })
+    v.rect("header-rule", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
 }
 
-fn draw_status(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
-    let st = v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(16.0, 0.0) })
-    let msg_st = v.style(ui.Style { color: .Some(if s.status_error { p.danger } else { p.muted }), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
-    let meta_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
-    v.row("statusbar", ui.Box { h: .Fixed(30.0), w: .Fill, style: st, align: .Center, gap: 12.0 }, |mut v| {
-        v.text("msg", s.status.clone(), msg_st)
-        v.spacer("g", .Fill, .Fixed(1.0))
-        v.text("meta", "${s.hosts.len()} hosts · ${s.keys.len()} keys", meta_st)
+fn draw_footer(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
+    v.rect("footer-rule", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
+    let msg_col = if s.status_error { p.danger } else { p.ok }
+    let msg_st = text_style(mut v, msg_col, 12.0)
+    let meta_st = text_style(mut v, p.muted, 11.5)
+    v.row("footer", ui.Box { h: .Fixed(26.0), w: .Fill, pad: ui.Insets.xy(10.0, 0.0), gap: 10.0, align: .Center }, |mut v| {
+        if s.status.len() > 0u64 {
+            v.text("status", s.status.clone(), msg_st)
+        }
+        v.spacer("grow", .Fill, .Fixed(1.0))
+        v.text("hints", "${s.hosts.len()} hosts · ${s.keys.len()} keys", meta_st)
     })
 }
 
 fn draw_hosts(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
     let rows = visible_hosts(s)
-    let pane = v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.border) })
-    let detail = v.style(ui.Style { bg: .Some(p.surface) })
-    let field_st = v.style(ui.Style { bg: .Some(p.surface), radius: 0.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(8.0, 4.0) })
-    let fspec = ui.FieldSpec { style: field_st, font: .Some(ui.Font.sized(13.0, ui.FACE_REGULAR)) }
-    let empty_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
+    let field_st = v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(8.0, 5.0) })
+    let fspec = ui.FieldSpec { style: field_st, font: .Some(mono(12.5)) }
+    let muted_small = text_style(mut v, p.muted, 11.5)
+    let empty_st = text_style(mut v, p.muted, 12.5)
     v.row("hosts-view", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
-        v.col("hosts-list-pane", ui.Box { w: .Fixed(400.0), h: .Fill, style: pane, gap: 8.0, pad: ui.Insets.all(12.0) }, |mut v| {
-            v.field("host-search", "Search hosts", s.query.clone(), fspec, |move x| .SetQuery(x))
-            v.row("hosts-controls", ui.Box { gap: 6.0, h: .Fixed(30.0), align: .Center }, |mut v| {
-                action_button(mut v, "sort-btn", "Sort: ${sort_label(s.sort.clone())}", p, 0u8, .CycleSort)
+        v.col("hosts-list-pane", ui.Box { w: .Fixed(430.0), h: .Fill, gap: 6.0, pad: ui.Insets.all(10.0) }, |mut v| {
+            v.field("host-search", "filter", s.query.clone(), fspec, |move x| .SetQuery(x))
+            v.row("list-meta", ui.Box { gap: 8.0, h: .Fixed(22.0), align: .Center }, |mut v| {
+                v.text("sort", "sort: ${sort_label(s.sort.clone())}", muted_small)
                 v.spacer("g", .Fill, .Fixed(1.0))
-                action_button(mut v, "add-btn", "+ Add host", p, 1u8, .OpenAddHost)
+                link_button(mut v, "add", "+ add host", p, .OpenAddHost)
             })
-            v.scroll("hosts-scroll", ui.Box { h: .Fill, w: .Fill, gap: 4.0 }, |mut v| {
+            v.scroll("hosts-scroll", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
                 if rows.len() == 0u64 {
-                    v.text("empty", if s.hosts.len() == 0u64 { "No SSH hosts found in ~/.ssh/config." } else { "No hosts match your search." }, empty_st)
+                    let hint = if s.hosts.len() == 0u64 { "  No SSH hosts found in ~/.ssh/config." } else { "  No hosts match filter." }
+                    v.text("empty", hint, empty_st)
                 }
                 for i in 0..rows.len() {
                     let h = rows[i].clone()
                     let selected = h.alias == s.sel
-                    let row_st = v.style(ui.Style { bg: .Some(if selected { p.accent_soft } else { p.panel }), hover_bg: .Some(if selected { p.accent_soft } else { p.hover }), radius: 0.0, pad: ui.Insets.xy(10.0, 8.0), animate: true })
-                    let lbl_st = v.style(ui.Style { color: .Some(if selected { p.accent } else { p.text }), font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD) })
-                    let sub_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
-                    let star_st = v.style(ui.Style { color: .Some(if h.favorite { p.warn } else { p.muted }), font: ui.Font.sized(14.0, ui.FACE_REGULAR) })
-                    let tag_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(10.5, ui.FACE_REGULAR) })
-                    v.row_ix(i, ui.Box { style: row_st, gap: 8.0, h: .Hug, align: .Center }, |mut v| {
+                    let row_st = v.style(ui.Style { bg: .Some(if selected { p.surface } else { p.bg }), hover_bg: .Some(p.surface), pad: ui.Insets.xy(8.0, 4.0) })
+                    let label_st = text_style(mut v, if selected { p.primary } else { p.text }, 13.0)
+                    let dest_st = text_style(mut v, p.muted, 11.5)
+                    let star_st = text_style(mut v, p.warn, 12.0)
+                    v.col_ix(i, ui.Box { style: row_st, h: .Hug, gap: 0.0 }, |mut v| {
                         v.on_click(.SelectHost(h.alias.clone()))
-                        v.text("star", if h.favorite { "★" } else { "☆" }, star_st)
-                        v.col("info", ui.Box { gap: 2.0, h: .Hug, w: .Fill }, |mut v| {
-                            v.text("lbl", display_label(h.clone()), lbl_st)
-                            v.text("sub", model.host_summary(h.clone()), sub_st)
+                        v.row("top", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                            v.text("label", display_label(h.clone()), label_st)
+                            if h.favorite {
+                                v.text("star", "★", star_st)
+                            }
                         })
-                        if h.tags.len() > 0u64 {
-                            v.text("tags", model.join_tags(h.tags.clone()), tag_st)
-                        }
+                        v.text("dest", "  ${model.host_summary(h.clone())}", dest_st)
                     })
                 }
             })
         })
-        v.col("host-detail", ui.Box { h: .Fill, w: .Fill, style: detail, gap: 10.0, pad: ui.Insets.all(20.0) }, |mut v| {
+        v.rect("rule-v", ui.Box { w: .Fixed(1.0), h: .Fill, style: v.style(ui.Style { bg: .Some(p.border) }) })
+        v.col("host-detail", ui.Box { h: .Fill, w: .Fill, gap: 6.0, pad: ui.Insets.all(14.0) }, |mut v| {
             if find_host(s, s.sel.clone()) is .Some(h) {
-                let big = v.style(ui.Style { color: .Some(p.text), font: ui.Font.sized(22.0, ui.FACE_BOLD) })
-                let mono = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.0, ui.FACE_MONO) })
-                let sep = v.style(ui.Style { bg: .Some(p.border) })
-                let fav_st = v.style(ui.Style { color: .Some(p.warn), font: ui.Font.sized(16.0, ui.FACE_REGULAR) })
-                v.row("detail-head", ui.Box { gap: 10.0, h: .Hug, align: .Center }, |mut v| {
-                    v.text("name", display_label(h.clone()), big)
-                    if h.favorite { v.text("fav", "★", fav_st) }
-                    v.spacer("g", .Fill, .Fixed(1.0))
-                    action_button(mut v, "connect-btn", "Connect", p, 1u8, .Connect)
-                    action_button(mut v, "fav-btn", if h.favorite { "Unfavorite" } else { "Favorite" }, p, 0u8, .ToggleFavorite)
-                    action_button(mut v, "delete-btn", "Delete", p, 2u8, .OpenDeleteHost)
+                let name_st = text_style(mut v, p.primary, 16.0)
+                let summary_st = text_style(mut v, p.muted, 12.0)
+                let sec_st = text_style(mut v, p.muted, 11.0)
+                v.text("name", display_label(h.clone()), name_st)
+                let known = if h.knownHost { "known host" } else { "not in known_hosts" }
+                v.text("summary", "${model.host_summary(h.clone())}  ·  ${known}", summary_st)
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    primary_button(mut v, "connect-btn", "Connect", p, .Connect)
+                    link_button(mut v, "fav-btn", if h.favorite { "Unfavorite" } else { "Favorite" }, p, .ToggleFavorite)
+                    danger_button(mut v, "delete-btn", "Delete", p, .OpenDeleteHost)
                 })
-                v.text("alias", "alias ${h.alias}  ·  ${model.host_summary(h.clone())}", mono)
-                v.rect("sep", ui.Box { h: .Fixed(1.0), style: sep })
-                v.scroll("detail-scroll", ui.Box { h: .Fill, w: .Fill, gap: 6.0 }, |mut v| {
-                    info_row(mut v, "hostname", "Hostname", h.hostname.clone(), p)
-                    info_row(mut v, "user", "User", h.user.clone(), p)
-                    info_row(mut v, "port", "Port", h.port.clone(), p)
-                    info_row(mut v, "auth", "Authentication", h.authentication.clone(), p)
-                    info_row(mut v, "identity", "Identity files", model.join_lines(h.identityFiles.clone()), p)
-                    info_row(mut v, "proxy", "Proxy jump", h.proxyJump.clone(), p)
-                    info_row(mut v, "group", "Group", h.group.clone(), p)
-                    info_row(mut v, "tags", "Tags", model.join_tags(h.tags.clone()), p)
-                    info_row(mut v, "env", "Environment", h.environment.clone(), p)
-                    info_row(mut v, "notes", "Notes", h.notes.clone(), p)
-                    info_row(mut v, "source", "Source", h.source.clone(), p)
-                    info_row(mut v, "known", "Known host", yes_no(h.knownHost), p)
-                    info_row(mut v, "managed", "Managed by Bast", yes_no(h.managed), p)
-                    info_row(mut v, "synced", "Cloud synced", yes_no(h.synced), p)
-                    if h.connectionCount > 0u64 {
-                        info_row(mut v, "connections", "Connections", "${h.connectionCount}", p)
-                    }
+                v.text("sec-access", "Access", sec_st)
+                v.rect("sep", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
+                v.scroll("detail-scroll", ui.Box { h: .Fill, w: .Fill, gap: 4.0 }, |mut v| {
+                    kv_row(mut v, "hostname", "Hostname", h.hostname.clone(), p)
+                    kv_row(mut v, "user", "User", h.user.clone(), p)
+                    kv_row(mut v, "port", "Port", h.port.clone(), p)
+                    kv_row(mut v, "auth", "Auth", h.authentication.clone(), p)
+                    kv_row(mut v, "identity", "Identity", model.join_lines(h.identityFiles.clone()), p)
+                    kv_row(mut v, "proxy", "Proxy jump", h.proxyJump.clone(), p)
+                    kv_row(mut v, "group", "Group", h.group.clone(), p)
+                    kv_row(mut v, "tags", "Tags", model.join_tags(h.tags.clone()), p)
+                    kv_row(mut v, "env", "Environment", h.environment.clone(), p)
+                    kv_row(mut v, "notes", "Notes", h.notes.clone(), p)
+                    kv_row(mut v, "source", "Source", h.source.clone(), p)
+                    kv_row(mut v, "known", "Known host", yes_no(h.knownHost), p)
+                    kv_row(mut v, "managed", "Managed", yes_no(h.managed), p)
+                    kv_row(mut v, "synced", "Synced", yes_no(h.synced), p)
+                    kv_row(mut v, "connections", "Used", if h.connectionCount > 0u64 { "${h.connectionCount}×" } else { "".clone() }, p)
                 })
             } else {
-                v.col("no-host", ui.Box { h: .Fill, w: .Fill, align: .Center, justify: .Center }, |mut v| {
-                    v.text("hint", if s.bast_bin.len() == 0u64 { "Install the bast CLI, then press Refresh." } else { "Select a host to see its details." }, empty_st)
-                })
+                let hint = if s.bast_bin.len() == 0u64 { "  Install the bast CLI, then press r to refresh." } else { "  Select a host to see its details." }
+                v.text("hint", hint, empty_st)
             }
         })
     })
 }
 
 fn draw_keys(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
-    let pane = v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.border) })
-    let detail = v.style(ui.Style { bg: .Some(p.surface) })
-    let sec = v.style(ui.Style { color: .Some(p.text), font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD) })
-    let empty_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
+    let title_st = text_style(mut v, p.muted, 11.5)
+    let empty_st = text_style(mut v, p.muted, 12.5)
     v.row("keys-view", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
-        v.col("keys-list-pane", ui.Box { w: .Fixed(400.0), h: .Fill, style: pane, gap: 8.0, pad: ui.Insets.all(12.0) }, |mut v| {
-            v.row("keys-head", ui.Box { gap: 6.0, h: .Fixed(30.0), align: .Center }, |mut v| {
-                v.text("sec", "SSH keys", sec)
+        v.col("keys-list-pane", ui.Box { w: .Fixed(430.0), h: .Fill, gap: 6.0, pad: ui.Insets.all(10.0) }, |mut v| {
+            v.row("keys-head", ui.Box { gap: 8.0, h: .Fixed(22.0), align: .Center }, |mut v| {
+                v.text("sec", "keys", title_st)
                 v.spacer("g", .Fill, .Fixed(1.0))
-                action_button(mut v, "gen-key", "+ Generate", p, 1u8, .OpenGenerateKey)
+                link_button(mut v, "gen-key", "+ generate", p, .OpenGenerateKey)
             })
-            v.scroll("keys-scroll", ui.Box { h: .Fill, w: .Fill, gap: 4.0 }, |mut v| {
+            v.scroll("keys-scroll", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
                 if s.keys.len() == 0u64 {
-                    v.text("empty", "No SSH keys found.", empty_st)
+                    v.text("empty", "  No SSH keys found.", empty_st)
                 }
                 for i in 0..s.keys.len() {
                     let k = s.keys[i].clone()
                     let selected = k.name == s.sel_key
-                    let row_st = v.style(ui.Style { bg: .Some(if selected { p.accent_soft } else { p.panel }), hover_bg: .Some(if selected { p.accent_soft } else { p.hover }), radius: 0.0, pad: ui.Insets.xy(10.0, 8.0), animate: true })
-                    let lbl_st = v.style(ui.Style { color: .Some(if selected { p.accent } else { p.text }), font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD) })
-                    let sub_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(11.0, ui.FACE_REGULAR) })
-                    v.row_ix(i, ui.Box { style: row_st, gap: 8.0, h: .Hug, align: .Center }, |mut v| {
+                    let row_st = v.style(ui.Style { bg: .Some(if selected { p.surface } else { p.bg }), hover_bg: .Some(p.surface), pad: ui.Insets.xy(8.0, 4.0) })
+                    let nm_st = text_style(mut v, if selected { p.primary } else { p.text }, 13.0)
+                    let mark_st = text_style(mut v, p.ok, 12.0)
+                    let off_st = text_style(mut v, p.muted, 12.0)
+                    v.row_ix(i, ui.Box { style: row_st, gap: 6.0, h: .Hug, align: .Center }, |mut v| {
                         v.on_click(.SelectKey(k.name.clone()))
-                        v.col("info", ui.Box { gap: 2.0, h: .Hug, w: .Fill }, |mut v| {
-                            v.text("nm", k.name.clone(), lbl_st)
-                            v.text("meta", "${k.algorithm}  ·  ${if k.managed { "managed" } else { "external" }}  ·  ${if k.inAgent { "in agent" } else { "not in agent" }}", sub_st)
-                        })
+                        if k.inAgent {
+                            v.text("mark", "●", mark_st)
+                        } else {
+                            v.text("mark", " ", off_st)
+                        }
+                        v.text("nm", k.name.clone(), nm_st)
                     })
                 }
             })
         })
-        v.col("key-detail", ui.Box { h: .Fill, w: .Fill, style: detail, gap: 10.0, pad: ui.Insets.all(20.0) }, |mut v| {
+        v.rect("rule-v", ui.Box { w: .Fixed(1.0), h: .Fill, style: v.style(ui.Style { bg: .Some(p.border) }) })
+        v.col("key-detail", ui.Box { h: .Fill, w: .Fill, gap: 6.0, pad: ui.Insets.all(14.0) }, |mut v| {
             if find_key(s, s.sel_key.clone()) is .Some(k) {
-                let big = v.style(ui.Style { color: .Some(p.text), font: ui.Font.sized(22.0, ui.FACE_BOLD) })
-                let mono = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.0, ui.FACE_MONO) })
-                let sep = v.style(ui.Style { bg: .Some(p.border) })
-                v.row("key-head", ui.Box { gap: 10.0, h: .Hug, align: .Center }, |mut v| {
-                    v.text("nm", k.name.clone(), big)
-                    v.spacer("g", .Fill, .Fixed(1.0))
-                    action_button(mut v, "pub-btn", "Show public key", p, 1u8, .ShowPublicKey)
+                let name_st = text_style(mut v, p.primary, 16.0)
+                let summary_st = text_style(mut v, p.muted, 12.0)
+                let fp_st = text_style(mut v, p.text, 12.0)
+                let owner = if k.managed { "Bast managed" } else { "external" }
+                let agent = if k.inAgent { " · agent cached" } else { "" }
+                v.text("name", k.name.clone(), name_st)
+                v.text("summary", "${k.algorithm}  ·  ${owner}${agent}", summary_st)
+                v.text("fingerprint", k.fingerprint.clone(), fp_st)
+                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    primary_button(mut v, "pub-btn", "Show public key", p, .ShowPublicKey)
                 })
-                v.text("fp", k.fingerprint.clone(), mono)
-                v.rect("sep", ui.Box { h: .Fixed(1.0), style: sep })
-                v.scroll("key-scroll", ui.Box { h: .Fill, w: .Fill, gap: 6.0 }, |mut v| {
-                    info_row(mut v, "algo", "Algorithm", k.algorithm.clone(), p)
-                    info_row(mut v, "comment", "Comment", k.comment.clone(), p)
-                    info_row(mut v, "priv", "Private path", k.privatePath.clone(), p)
-                    info_row(mut v, "pub", "Public path", k.publicPath.clone(), p)
-                    info_row(mut v, "managed", "Managed by Bast", yes_no(k.managed), p)
-                    info_row(mut v, "agent", "In ssh-agent", yes_no(k.inAgent), p)
-                    info_row(mut v, "refs", "Referenced by hosts", if k.references.len() > 0u64 { model.join_lines(k.references.clone()) } else { "—".clone() }, p)
+                v.rect("sep", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
+                v.scroll("key-scroll", ui.Box { h: .Fill, w: .Fill, gap: 4.0 }, |mut v| {
+                    kv_row(mut v, "priv", "Private", k.privatePath.clone(), p)
+                    kv_row(mut v, "pub", "Public", k.publicPath.clone(), p)
+                    kv_row(mut v, "comment", "Comment", k.comment.clone(), p)
+                    kv_row(mut v, "refs", "Used by", if k.references.len() > 0u64 { model.join_lines(k.references.clone()) } else { "—".clone() }, p)
+                    kv_row(mut v, "managed", "Managed", yes_no(k.managed), p)
+                    kv_row(mut v, "agent", "In agent", yes_no(k.inAgent), p)
                 })
             } else {
-                v.col("no-key", ui.Box { h: .Fill, w: .Fill, align: .Center, justify: .Center }, |mut v| {
-                    v.text("hint", "Select a key to see its details.", empty_st)
-                })
+                v.text("hint", "  Select a key to see its details.", empty_st)
             }
         })
     })
 }
 
 fn draw_doctor(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
-    let pane = v.style(ui.Style { bg: .Some(p.surface), border_w: 1.0, border: .Some(p.border) })
-    let sec = v.style(ui.Style { color: .Some(p.text), font: ui.Font.sized(18.0, ui.FACE_BOLD) })
-    let empty_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
-    let health_st = v.style(ui.Style { color: .Some(if s.doctor.healthy { p.ok } else { p.warn }), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
-    v.col("doctor-view", ui.Box { h: .Fill, w: .Fill, style: pane, gap: 10.0, pad: ui.Insets.all(20.0) }, |mut v| {
-        v.row("doc-head", ui.Box { gap: 8.0, h: .Fixed(34.0), align: .Center }, |mut v| {
-            v.text("t", "Doctor", sec)
-            v.text("health", if s.doctor.healthy { "Healthy" } else { "Issues found" }, health_st)
+    let title_st = text_style(mut v, p.primary, 16.0)
+    let health_st = text_style(mut v, if s.doctor.healthy { p.ok } else { p.warn }, 12.0)
+    let empty_st = text_style(mut v, p.muted, 12.5)
+    let cnt_ok = text_style(mut v, p.ok, 12.0)
+    let cnt_info = text_style(mut v, p.muted, 12.0)
+    let cnt_warn = text_style(mut v, p.warn, 12.0)
+    let cnt_fail = text_style(mut v, p.danger, 12.0)
+    v.col("doctor-view", ui.Box { h: .Fill, w: .Fill, gap: 8.0, pad: ui.Insets.all(14.0) }, |mut v| {
+        v.row("doc-head", ui.Box { gap: 10.0, h: .Fixed(26.0), align: .Center }, |mut v| {
+            v.text("t", "Doctor", title_st)
+            v.text("health", if s.doctor.healthy { "healthy" } else { "issues found" }, health_st)
             v.spacer("g", .Fill, .Fixed(1.0))
-            action_button(mut v, "doc-refresh", "Refresh", p, 0u8, .Refresh)
+            quiet_button(mut v, "doc-refresh", "r refresh", p, .Refresh)
             if model.fixable_count(s.doctor.clone()) > 0u64 {
-                action_button(mut v, "doc-fix", "Run fixes", p, 1u8, .RunDoctorFix)
+                primary_button(mut v, "doc-fix", "Apply fixes", p, .RunDoctorFix)
             }
         })
-        v.row("doc-summary", ui.Box { gap: 8.0, h: .Hug, align: .Center }, |mut v| {
-            severity_chip(mut v, "ok", "OK", s.doctor.ok, p.ok, p)
-            severity_chip(mut v, "info", "Info", s.doctor.info, p.info, p)
-            severity_chip(mut v, "warn", "Warn", s.doctor.warn, p.warn, p)
-            severity_chip(mut v, "fail", "Fail", s.doctor.fail, p.danger, p)
+        v.row("doc-counts", ui.Box { gap: 14.0, h: .Hug, align: .Center }, |mut v| {
+            v.text("ok", "[ok] ${s.doctor.ok}", cnt_ok)
+            v.text("info", "[info] ${s.doctor.info}", cnt_info)
+            v.text("warn", "[warn] ${s.doctor.warn}", cnt_warn)
+            v.text("fail", "[fail] ${s.doctor.fail}", cnt_fail)
         })
-        v.scroll("doc-scroll", ui.Box { h: .Fill, w: .Fill, gap: 8.0 }, |mut v| {
+        v.rect("sep", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
+        v.scroll("doc-scroll", ui.Box { h: .Fill, w: .Fill, gap: 2.0 }, |mut v| {
             if s.doctor.findings.len() == 0u64 {
-                v.text("none", "No findings. Run Refresh to diagnose your SSH setup.", empty_st)
+                v.text("none", "  No findings.", empty_st)
             }
             for i in 0..s.doctor.findings.len() {
                 let f = s.doctor.findings[i].clone()
-                let sev = severity_color(f.severity.clone(), p)
-                let card_st = v.style(ui.Style { bg: .Some(p.panel), radius: 0.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.all(12.0) })
-                let badge_st = v.style(ui.Style { bg: .Some(p.surface), radius: 0.0, border_w: 1.0, border: .Some(sev), pad: ui.Insets.xy(7.0, 2.0) })
-                let badge_tx = v.style(ui.Style { color: .Some(sev), font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD) })
-                let title_st = v.style(ui.Style { color: .Some(p.text), font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD) })
-                let body_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
-                let fix_st = v.style(ui.Style { color: .Some(p.info), font: ui.Font.sized(11.5, ui.FACE_MONO) })
-                v.col_ix(i, ui.Box { style: card_st, gap: 6.0, h: .Hug }, |mut v| {
-                    v.row("card-head", ui.Box { gap: 8.0, h: .Hug, align: .Center }, |mut v| {
-                        v.col("badge", ui.Box { style: badge_st, h: .Hug }, |mut v| {
-                            v.text("t", severity_label(f.severity.clone()), badge_tx)
-                        })
+                let sev_col = severity_color(f.severity.clone(), p)
+                let sev_st = text_style(mut v, sev_col, 12.0)
+                let title_st = text_style(mut v, p.text, 13.0)
+                let body_st = text_style(mut v, p.muted, 11.5)
+                let fix_st = text_style(mut v, p.primary, 11.5)
+                v.col_ix(i, ui.Box { h: .Hug, gap: 0.0, pad: ui.Insets.xy(8.0, 4.0), style: v.style(ui.Style { hover_bg: .Some(p.surface) }) }, |mut v| {
+                    v.row("head", ui.Box { gap: 8.0, h: .Hug, align: .Center }, |mut v| {
+                        v.text("dot", "●", sev_st)
+                        v.text("sev", "[${severity_label(f.severity.clone())}]", sev_st)
                         v.text("title", f.title.clone(), title_st)
+                        if f.fixable {
+                            v.text("fixable", "· fixable", fix_st)
+                        }
                         v.spacer("g", .Fill, .Fixed(1.0))
                         if f.category.len() > 0u64 {
                             v.text("cat", f.category.clone(), body_st)
                         }
                     })
                     if f.detail.len() > 0u64 {
-                        v.text("detail", f.detail.clone(), body_st)
+                        v.text("detail", "  ${f.detail}", body_st)
                     }
                     if f.path.len() > 0u64 || f.host.len() > 0u64 {
-                        let target = if f.host.len() > 0u64 { "${f.host}  ·  ${f.path}" } else { f.path.clone() }
+                        let target = if f.host.len() > 0u64 { "  ${f.host}  ·  ${f.path}" } else { "  ${f.path}" }
                         v.text("target", target, body_st)
                     }
                     if f.fix.len() > 0u64 {
-                        v.text("fix", "Fix: ${f.fix}", fix_st)
+                        v.text("fix", "  fix: ${f.fix}", fix_st)
                     }
                 })
             }
@@ -311,74 +327,75 @@ fn draw_doctor(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
 
 fn draw_overlay(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
     let scrim = v.style(ui.Style { bg: .Some(p.scrim) })
-    let card = v.style(ui.Style { bg: .Some(p.surface), radius: 0.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.all(20.0), fade_enter: true, animate: true })
-    let title_st = v.style(ui.Style { color: .Some(p.text), font: ui.Font.sized(19.0, ui.FACE_BOLD) })
-    let hint_st = v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
-    let field_st = v.style(ui.Style { bg: .Some(p.panel), radius: 0.0, border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(8.0, 4.0) })
-    let fspec = ui.FieldSpec { style: field_st, font: .Some(ui.Font.sized(13.0, ui.FACE_REGULAR)) }
-    let mono_st = v.style(ui.Style { color: .Some(p.text), font: ui.Font.sized(12.0, ui.FACE_MONO) })
+    let card = v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.primary), pad: ui.Insets.all(18.0), fade_enter: true })
+    let title_st = text_style(mut v, p.primary, 16.0)
+    let hint_st = text_style(mut v, p.muted, 12.0)
+    let label_st = text_style(mut v, p.muted, 11.5)
+    let field_st = v.style(ui.Style { bg: .Some(p.bg), border_w: 1.0, border: .Some(p.border), pad: ui.Insets.xy(8.0, 5.0) })
+    let fspec = ui.FieldSpec { style: field_st, font: .Some(mono(12.5)) }
+    let mono_st = text_style(mut v, p.text, 12.0)
     v.col("overlay", ui.Box { h: .Fill, w: .Fill, align: .Center, justify: .Center, pad: ui.Insets.all(28.0), style: scrim }, |mut v| {
         if s.overlay is .AddHost {
-            v.col("add-card", ui.Box { w: .Fixed(460.0), style: card, gap: 10.0 }, |mut v| {
-                v.text("title", "Add SSH host", title_st)
-                v.text("hint", "Adds a host to your Bast-managed SSH config.", hint_st)
-                v.field("f-label", "Label", s.f_label.clone(), fspec, |move x| .AddHostLabel(x))
-                v.field("f-host", "Hostname", s.f_hostname.clone(), fspec, |move x| .AddHostHostname(x))
+            v.col("add-card", ui.Box { w: .Fixed(460.0), style: card, gap: 8.0 }, |mut v| {
+                v.text("title", "add host", title_st)
+                v.text("hint", "adds a host to the Bast-managed SSH config", hint_st)
+                v.field("f-label", "label", s.f_label.clone(), fspec, |move x| .AddHostLabel(x))
+                v.field("f-host", "hostname", s.f_hostname.clone(), fspec, |move x| .AddHostHostname(x))
                 v.row("row-up", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
                     v.col("c-user", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        v.field("f-user", "User", s.f_user.clone(), fspec, |move x| .AddHostUser(x))
+                        v.field("f-user", "user", s.f_user.clone(), fspec, |move x| .AddHostUser(x))
                     })
                     v.col("c-port", ui.Box { w: .Fixed(120.0), h: .Hug }, |mut v| {
-                        v.field("f-port", "Port", s.f_port.clone(), fspec, |move x| .AddHostPort(x))
+                        v.field("f-port", "port", s.f_port.clone(), fspec, |move x| .AddHostPort(x))
                     })
                 })
                 v.row("row-gt", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
                     v.col("c-group", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        v.field("f-group", "Group", s.f_group.clone(), fspec, |move x| .AddHostGroup(x))
+                        v.field("f-group", "group", s.f_group.clone(), fspec, |move x| .AddHostGroup(x))
                     })
                     v.col("c-tags", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        v.field("f-tags", "Tags (comma separated)", s.f_tags.clone(), fspec, |move x| .AddHostTags(x))
+                        v.field("f-tags", "tags (comma separated)", s.f_tags.clone(), fspec, |move x| .AddHostTags(x))
                     })
                 })
-                v.field("f-notes", "Notes", s.f_notes.clone(), fspec, |move x| .AddHostNotes(x))
-                v.row("add-actions", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
-                    action_button(mut v, "add-submit", "Add host", p, 1u8, .SubmitAddHost)
-                    action_button(mut v, "add-cancel", "Cancel", p, 0u8, .CloseOverlay)
+                v.field("f-notes", "notes", s.f_notes.clone(), fspec, |move x| .AddHostNotes(x))
+                v.row("add-actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    primary_button(mut v, "add-submit", "Add host", p, .SubmitAddHost)
+                    quiet_button(mut v, "add-cancel", "Cancel", p, .CloseOverlay)
                 })
             })
         } else if s.overlay is .GenerateKey {
-            v.col("key-card", ui.Box { w: .Fixed(420.0), style: card, gap: 10.0 }, |mut v| {
-                v.text("title", "Generate SSH key", title_st)
-                v.text("hint", "Creates an OpenSSH keypair in Bast's managed keys directory.", hint_st)
-                v.field("k-name", "Key name", s.k_name.clone(), fspec, |move x| .GenName(x))
-                v.row("algo-row", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    v.text("algo-lbl", "Algorithm", hint_st)
-                    tab_button(mut v, "algo-ed", "ed25519", 0u64, p, s.k_algo == 0u8, .GenAlgo(0u8))
-                    tab_button(mut v, "algo-rsa", "rsa", 0u64, p, s.k_algo == 1u8, .GenAlgo(1u8))
+            v.col("key-card", ui.Box { w: .Fixed(420.0), style: card, gap: 8.0 }, |mut v| {
+                v.text("title", "generate ssh key", title_st)
+                v.text("hint", "creates an OpenSSH keypair in Bast's managed keys directory", hint_st)
+                v.field("k-name", "key name", s.k_name.clone(), fspec, |move x| .GenName(x))
+                v.row("algo-row", ui.Box { gap: 8.0, h: .Hug, align: .Center }, |mut v| {
+                    v.text("algo-lbl", "algorithm", label_st)
+                    header_tab(mut v, "algo-ed", "ed25519", p, s.k_algo == 0u8, .GenAlgo(0u8))
+                    header_tab(mut v, "algo-rsa", "rsa", p, s.k_algo == 1u8, .GenAlgo(1u8))
                 })
                 v.toggle_on("k-nopass", "No passphrase", s.k_no_pass, |b| .GenNoPassphrase(b))
-                v.row("key-actions", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
-                    action_button(mut v, "key-submit", "Generate", p, 1u8, .SubmitGenerateKey)
-                    action_button(mut v, "key-cancel", "Cancel", p, 0u8, .CloseOverlay)
+                v.row("key-actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    primary_button(mut v, "key-submit", "Generate", p, .SubmitGenerateKey)
+                    quiet_button(mut v, "key-cancel", "Cancel", p, .CloseOverlay)
                 })
             })
         } else if s.overlay is .ConfirmDelete {
-            v.col("del-card", ui.Box { w: .Fixed(400.0), style: card, gap: 10.0 }, |mut v| {
-                v.text("title", "Delete host?", title_st)
-                v.text("hint", "Delete \"${s.sel}\" from Bast? This might modify your SSH config.", hint_st)
-                v.row("del-actions", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
-                    action_button(mut v, "del-confirm", "Delete", p, 2u8, .ConfirmDeleteHost)
-                    action_button(mut v, "del-cancel", "Cancel", p, 0u8, .CloseOverlay)
+            v.col("del-card", ui.Box { w: .Fixed(400.0), style: card, gap: 8.0 }, |mut v| {
+                v.text("title", "delete host?", title_st)
+                v.text("hint", "delete \"${s.sel}\" from Bast? this may modify your SSH config.", hint_st)
+                v.row("del-actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    danger_button(mut v, "del-confirm", "Delete", p, .ConfirmDeleteHost)
+                    quiet_button(mut v, "del-cancel", "Cancel", p, .CloseOverlay)
                 })
             })
         } else if s.overlay is .ShowPublicKey {
-            v.col("pub-card", ui.Box { w: .Fixed(560.0), style: card, gap: 10.0 }, |mut v| {
-                v.text("title", "Public key — ${s.sel_key}", title_st)
-                v.scroll("pub-scroll", ui.Box { h: .Fixed(140.0), w: .Fill, gap: 4.0, pad: ui.Insets.all(10.0), style: v.style(ui.Style { bg: .Some(p.panel), radius: 0.0, border_w: 1.0, border: .Some(p.border) }) }, |mut v| {
+            v.col("pub-card", ui.Box { w: .Fixed(560.0), style: card, gap: 8.0 }, |mut v| {
+                v.text("title", "public key — ${s.sel_key}", title_st)
+                v.scroll("pub-scroll", ui.Box { h: .Fixed(140.0), w: .Fill, gap: 4.0, pad: ui.Insets.all(10.0), style: v.style(ui.Style { bg: .Some(p.bg), border_w: 1.0, border: .Some(p.border) }) }, |mut v| {
                     v.text("key", s.pubkey.clone(), mono_st)
                 })
-                v.row("pub-actions", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
-                    action_button(mut v, "pub-close", "Close", p, 0u8, .CloseOverlay)
+                v.row("pub-actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
+                    quiet_button(mut v, "pub-close", "Close", p, .CloseOverlay)
                 })
             })
         }
@@ -391,7 +408,7 @@ pub fn root_draw(s: App, mut v: ui.View<Msg>) {
     v.col("root", ui.Box { h: .Fill, w: .Fill, style: bg }, |mut v| {
         v.key(ui.KeyIn.Char { ch: 114u32 }, ui.Mods { cmd: true }, .Refresh)
         v.key(ui.KeyIn.Escape, ui.Mods {}, .CloseOverlay)
-        draw_topbar(s, mut v, p)
+        draw_header(s, mut v, p)
         v.stack("main", ui.Box { h: .Fill, w: .Fill }, |mut v| {
             if s.tab is .Hosts {
                 draw_hosts(s, mut v, p)
@@ -404,6 +421,6 @@ pub fn root_draw(s: App, mut v: ui.View<Msg>) {
                 draw_overlay(s, mut v, p)
             }
         })
-        draw_status(s, mut v, p)
+        draw_footer(s, mut v, p)
     })
 }

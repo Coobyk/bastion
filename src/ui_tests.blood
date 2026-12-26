@@ -25,9 +25,9 @@ test "renders hosts view" {
     let sh = ui.Window.headless(.Dark)
     let _ = w.step_with(app, mut sh, ui.OutlineText {}, bastion.root_draw)
     assert w.slab.shown.find(ui.key("root")) is .Some(_)
-    assert w.slab.shown.find(ui.key("root").child("topbar")) is .Some(_)
+    assert w.slab.shown.find(ui.key("root").child("header")) is .Some(_)
     assert w.slab.shown.find(ui.key("root").child("main").child("hosts-view")) is .Some(_)
-    assert w.slab.shown.find(ui.key("root").child("statusbar")) is .Some(_)
+    assert w.slab.shown.find(ui.key("root").child("footer")) is .Some(_)
 }
 
 test "renders keys view" {
