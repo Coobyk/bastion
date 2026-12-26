@@ -67,6 +67,7 @@ artifacts for every push and pull request:
 | Linux x86_64 | `bastion-linux-x86_64.tar.gz` |
 | macOS arm64 | `bastion-macos-arm64.dmg` (an ad-hoc signed `Bastion.app` plus an `/Applications` shortcut) |
 | Windows x86_64 | `bastion-windows-x86_64-setup.exe` (Inno Setup), `bastion-windows-x86_64.msi` (WiX) |
+| Android arm64 | `bastion-android-arm64.apk` |
 
 Packaging sources live in `packaging/` (`packaging/windows/bastion.iss`,
 `packaging/windows/bastion.wxs`, `packaging/macos/Info.plist`).
@@ -78,6 +79,23 @@ Pushing a `v*` tag publishes a GitHub Release with every artifact plus a
 git tag v0.1.0
 git push origin v0.1.0
 ```
+
+## Android
+
+The Android port lives in the `android_app` workspace member (`blood` +
+`ui.android` NativeActivity host). It runs the same Bastion interface in one
+`libapp.so`, packaged as an arm64 APK with an adaptive launcher icon.
+
+```sh
+# libapp.so for arm64-v8a (needs ANDROID_NDK_HOME pointing at NDK r27+)
+blood build bastion_android.android_main --emit cdylib --target android-arm64 -o android_app/libapp.so
+# package + sign a debug APK (needs Android build-tools 35, platform 35 and a JDK)
+./android_app/build_apk.sh android_app/libapp.so bastion-android-arm64.apk
+```
+
+The icon source is [assets/icon.svg](assets/icon.svg) (violet shield, terminal
+prompt). Android uses an adaptive icon in `android_app/res/`, with PNG mipmaps
+for older launchers.
 
 ## Layout
 
