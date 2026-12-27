@@ -32,7 +32,7 @@ fn form_field(mut v: ui.View<Msg>, p: theme.Palette, key: str, label: str, value
 fn primary_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, move msg: Msg) {
     let st = v.style(ui.Style { bg: .Some(p.primary), hover_bg: .Some(p.primary_hover), pad: ui.Insets.xy(10.0, 4.0) })
     let tx = text_style(mut v, p.on_accent, 12.5)
-    v.row(key, ui.Box { style: st, h: .Fixed(26.0), align: .Center }, |mut v| {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(26.0), align: .Center }, |mut v| {
         v.on_click(move msg)
         v.text("t", label, tx)
     })
@@ -41,7 +41,7 @@ fn primary_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, m
 fn link_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, move msg: Msg) {
     let st = v.style(ui.Style { hover_bg: .Some(p.surface), pad: ui.Insets.xy(8.0, 4.0) })
     let tx = text_style(mut v, p.primary, 12.5)
-    v.row(key, ui.Box { style: st, h: .Fixed(26.0), align: .Center }, |mut v| {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(26.0), align: .Center }, |mut v| {
         v.on_click(move msg)
         v.text("t", label, tx)
     })
@@ -50,7 +50,7 @@ fn link_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, move
 fn danger_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, move msg: Msg) {
     let st = v.style(ui.Style { hover_bg: .Some(p.danger_soft), pad: ui.Insets.xy(8.0, 4.0) })
     let tx = text_style(mut v, p.danger, 12.5)
-    v.row(key, ui.Box { style: st, h: .Fixed(26.0), align: .Center }, |mut v| {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(26.0), align: .Center }, |mut v| {
         v.on_click(move msg)
         v.text("t", label, tx)
     })
@@ -59,7 +59,7 @@ fn danger_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, mo
 fn quiet_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, move msg: Msg) {
     let st = v.style(ui.Style { hover_bg: .Some(p.surface), pad: ui.Insets.xy(6.0, 3.0) })
     let tx = text_style(mut v, p.muted, 12.0)
-    v.row(key, ui.Box { style: st, h: .Fixed(24.0), align: .Center }, |mut v| {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(24.0), align: .Center }, |mut v| {
         v.on_click(move msg)
         v.text("t", label, tx)
     })
@@ -68,7 +68,7 @@ fn quiet_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, mov
 fn header_tab(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, active: bool, move msg: Msg) {
     let st = v.style(ui.Style { hover_bg: .Some(p.surface), pad: ui.Insets.xy(5.0, 2.0) })
     let tx = text_style(mut v, if active { p.primary } else { p.muted }, 13.0)
-    v.row(key, ui.Box { style: st, h: .Fixed(22.0), align: .Center }, |mut v| {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(22.0), align: .Center }, |mut v| {
         v.on_click(move msg)
         v.text("t", label, tx)
     })
@@ -108,7 +108,7 @@ fn draw_header(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
     let chip_tx = text_style(mut v, p.on_accent, 13.0)
     let ver_st = text_style(mut v, p.muted, 11.5)
     v.row("header", ui.Box { h: .Fixed(40.0), w: .Fill, pad: ui.Insets.xy(10.0, 0.0), gap: 6.0, align: .Center }, |mut v| {
-        v.col("chip", ui.Box { style: chip_st, h: .Fixed(22.0), align: .Center, justify: .Center }, |mut v| {
+        v.col("chip", ui.Box { w: .Hug, style: chip_st, h: .Fixed(22.0), align: .Center, justify: .Center }, |mut v| {
             v.text("t", " BASTION ", chip_tx)
         })
         v.spacer("gap", .Fixed(6.0), .Fixed(1.0))
@@ -583,7 +583,7 @@ fn draw_overlay(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
             v.col("sess-card", ui.Box { w: .Fixed(620.0), style: card, gap: 8.0 }, |mut v| {
                 v.text("title", "ssh — ${s.sel}", title_st)
                 v.text("hint", "native SSH-2 session · ed25519 authentication · one command at a time", hint_st)
-                v.row("sess-row", ui.Box { gap: 8.0, h: .Hug, align: .End }, |mut v| {
+                v.row("sess-row", ui.Box { gap: 8.0, h: .Hug, align: .Center }, |mut v| {
                     v.col("sess-input-wrap", ui.Box { w: .Fill, h: .Hug }, |mut v| {
                         v.field("sess-input", "command", s.sess_input.clone(), field_spec(mut v, p, p.bg, s.sess_input.clone()), |move x| .SessionInput(x))
                         v.on_key(ui.KeyIn.Enter, ui.Mods {}, .SessionRun)
