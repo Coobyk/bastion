@@ -36,6 +36,7 @@ pub enum Msg {
     RunDoctorFix
     SessionInput(str)
     SessionOutput(str)
+    PubKeyInput(str)
     SessionRun
     D1(str)
     D2(str)
@@ -383,13 +384,14 @@ pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
         .Connect => {
             if find_host(s, s.sel.clone()) is .Some(h) {
                 s.sess_input = ""
-                s.sess_output = "Ready — type a command to run over native SSH."
+                s.sess_output = ""
                 s.sess_ok = true
                 s.overlay = .Session
             }
         }
         .SessionInput(x) => { s.sess_input = x.clone() }
         .SessionOutput(x) => { s.sess_output = x.clone() }
+        .PubKeyInput(x) => { s.pubkey = x.clone() }
         .SessionRun => {
             if find_host(s, s.sel.clone()) is .Some(h) {
                 let cmd = s.sess_input.trim().clone()
@@ -397,17 +399,20 @@ pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
                     s.sess_output = "Type a command first."
                     s.sess_ok = false
                 } else {
-                    let r = local.ssh_exec_host(c, h.clone(), cmd)
-                    match r {
+                    let r = local.ssh_exec_host(c, h.clone(), cmd.clone())
+                    let entry = match r {
                         .Some(res) => {
                             s.sess_ok = res.exit_code == 0i32
-                            s.sess_output = if res.output.len() > 0u64 { res.output.clone() } else { "(no output)" }
+                            let body = if res.output.len() > 0u64 { res.output.clone() } else { "(no output)".clone() }
+                            "$ ${cmd}\n${body}"
                         }
                         .None => {
                             s.sess_ok = false
-                            s.sess_output = "SSH connection or authentication failed for ${h.alias}"
+                            "$ ${cmd}\n[SSH connection or authentication failed for ${h.alias}]".clone()
                         }
                     }
+                    s.sess_output = if s.sess_output.len() > 0u64 { "${s.sess_output}\n${entry}" } else { entry }
+                    s.sess_input = ""
                 }
             }
         }

@@ -674,32 +674,35 @@ pub fn host_add(c: Ctx, label: str, hostname: str, user: str, port: str, group: 
 fn replace_external_block(lines: Vec<str>, start: u64, end: u64, hostname: str, user: str, port: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let out: Vec<str> = []
     let i = 0u64
-    while i < lines.len() {
-        if i < start || i >= end {
-            out.push(lines[i].clone())
-        } else if i == start {
-            out.push(lines[i].clone())
-        } else {
-            let line = lines[i].clone()
-            let t = line.trim()
-            let keep = true
-            if t.len() > 0u64 && !t.starts_with("#") {
-                let w = words(t.clone())
-                if w.len() > 0u64 {
-                    let d = std.text.lower(w[0u64].clone())
-                    if d == "hostname" || d == "user" || d == "port" { keep = false }
-                }
-            }
-            if keep { out.push(line) }
-        }
+    while i < start {
+        out.push(lines[i].clone())
         i += 1u64
     }
-    let pos = end
-    let extra: Vec<str> = []
-    if hostname.len() > 0u64 { extra.push("    HostName ${hostname}") }
-    if user.len() > 0u64 { extra.push("    User ${user}") }
-    if port.len() > 0u64 { extra.push("    Port ${port}") }
-    insert_at(out, pos, extra)
+    out.push(lines[start].clone())
+    let j = start + 1u64
+    while j < end {
+        let line = lines[j].clone()
+        let t = line.trim()
+        let keep = true
+        if t.len() > 0u64 && !t.starts_with("#") {
+            let w = words(t.clone())
+            if w.len() > 0u64 {
+                let d = std.text.lower(w[0u64].clone())
+                if d == "hostname" || d == "user" || d == "port" { keep = false }
+            }
+        }
+        if keep { out.push(line) }
+        j += 1u64
+    }
+    if hostname.len() > 0u64 { out.push("    HostName ${hostname}") }
+    if user.len() > 0u64 { out.push("    User ${user}") }
+    if port.len() > 0u64 { out.push("    Port ${port}") }
+    let k = end
+    while k < lines.len() {
+        out.push(lines[k].clone())
+        k += 1u64
+    }
+    out
 }
 
 pub fn host_edit(c: Ctx, alias: str, label: str, hostname: str, user: str, port: str, group: str, tags: str, notes: str) -> LocalResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
@@ -736,9 +739,9 @@ pub fn host_edit(c: Ctx, alias: str, label: str, hostname: str, user: str, port:
     let meta = load_state_meta(c)
     let m = lookup_meta(meta, alias.clone())
     if label.trim().len() > 0u64 { m.label = label.trim().clone() }
-    if group.trim().len() > 0u64 { m.group = group.trim().clone() }
-    if tags.trim().len() > 0u64 { m.tags = split_tags(tags) }
-    if notes.trim().len() > 0u64 { m.notes = notes.trim().clone() }
+    m.group = group.trim().clone()
+    m.tags = split_tags(tags)
+    m.notes = notes.trim().clone()
     meta.insert(alias.clone(), move m)
     save_state_meta(c, move meta)
     okr("Updated host ${alias}")
