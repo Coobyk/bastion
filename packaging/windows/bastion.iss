@@ -1,5 +1,5 @@
 #define MyAppName "Bastion"
-#define MyAppVersion "0.3.5"
+#define MyAppVersion "0.4.0"
 #define MyAppPublisher "Coobyk"
 #define MyAppExeName "bastion.exe"
 

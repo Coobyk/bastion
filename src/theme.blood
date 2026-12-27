@@ -42,3 +42,36 @@ pub fn dark() -> Palette {
         scrim: ui.Color.srgb(0u8, 0u8, 0u8, 0.74)
     }
 }
+
+/// Same bast TUI palette as `dark()`, typed for the BloodUI component renderer.
+pub struct BuiPalette {
+    pub bg: bloodui.Rgba
+    pub panel: bloodui.Rgba
+    pub surface: bloodui.Rgba
+    pub border: bloodui.Rgba
+    pub text: bloodui.Rgba
+    pub muted: bloodui.Rgba
+    pub primary: bloodui.Rgba
+    pub on_accent: bloodui.Rgba
+    pub ok: bloodui.Rgba
+    pub warn: bloodui.Rgba
+    pub danger: bloodui.Rgba
+    pub scrim: bloodui.Rgba
+}
+
+pub fn bui_dark() -> BuiPalette {
+    BuiPalette {
+        bg: bloodui.rgb(0x0A0C12)
+        panel: bloodui.rgb(0x0F131C)
+        surface: bloodui.rgb(0x1F2937)
+        border: bloodui.rgb(0x1F2937)
+        text: bloodui.rgb(0xE5E7EB)
+        muted: bloodui.rgb(0x6B7280)
+        primary: bloodui.rgb(0x8B5CF6)
+        on_accent: bloodui.rgb(0xFFFFFF)
+        ok: bloodui.rgb(0x10B981)
+        warn: bloodui.rgb(0xF59E0B)
+        danger: bloodui.rgb(0xEF4444)
+        scrim: bloodui.rgba(0x000000BD)
+    }
+}

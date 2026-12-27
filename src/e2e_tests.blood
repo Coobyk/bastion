@@ -20,10 +20,15 @@ fn host_alias(app: bastion.App, hostname: str) -> str {
 }
 
 fn smoke_draw(app: bastion.App) {
-    let w = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
-    let sh = ui.Window.headless(.Dark)
-    let _ = w.step_with(app, mut sh, ui.OutlineText {}, bastion.root_draw)
-    assert w.slab.shown.find(ui.key("root")) is .Some(_)
+    let w = try {
+        bloodui.Window.new(bloodui.WindowId { value: 1u64 }, bloodui.WindowOptions {
+            bounds: .Windowed { bounds: bloodui.Bounds.new(bloodui.point(bloodui.px(0.0), bloodui.px(0.0)), bloodui.size(bloodui.px(1180.0), bloodui.px(760.0))) }
+            title: "Bastion"
+        })?
+    } catch { _ => { assert false; return } }
+    let _ = w.load_embedded_font() ?? 0u64
+    let rendered = try { let _ = w.render(bastion.root_view(app))?; true } catch { _ => false }
+    assert rendered
 }
 
 test "built-in backend full flow" {

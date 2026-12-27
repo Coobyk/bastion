@@ -14,55 +14,153 @@ fn sample_app() -> bastion.App {
     app.sel_key = "id_ed25519".clone()
     app.doctor = bastion.model.parse_doctor(DOCTOR_JSON)
     app.version_label = "built-in".clone()
-    app.status = "Loaded 2 hosts · 1 keys".clone()
+    app.status = "Loaded 2 hosts | 1 keys".clone()
     app
+}
+
+fn headless() -> Option<bloodui.Window> {
+    let w = try {
+        bloodui.Window.new(bloodui.WindowId { value: 1u64 }, bloodui.WindowOptions {
+            bounds: .Windowed { bounds: bloodui.Bounds.new(bloodui.point(bloodui.px(0.0), bloodui.px(0.0)), bloodui.size(bloodui.px(1180.0), bloodui.px(760.0))) }
+            title: "Bastion"
+        })?
+    } catch { _ => return .None }
+    let _ = w.load_embedded_font() ?? 0u64
+    .Some(w)
+}
+
+fn find_hitbox(app: bastion.App, id: str) -> Option<bloodui.Hitbox> {
+    let .Some(w) = headless() else { return .None }
+    let frame = try { w.render(bastion.root_view(app))? } catch { _ => return .None }
+    for h in frame.hitboxes {
+        if h.element_id is .Some(el) {
+            if el.value == id { return .Some(h.clone()) }
+        }
+    }
+    .None
+}
+
+fn send(mut app: bastion.App, move msg: bastion.Msg) needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let cmds = ui.Cmds.new<bastion.Msg>()
+    bastion.handle(mut app, move msg, mut cmds)
 }
 
 test "renders hosts view" {
     let app = sample_app()
-    let w = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
-    let sh = ui.Window.headless(.Dark)
-    let _ = w.step_with(app, mut sh, ui.OutlineText {}, bastion.root_draw)
-    assert w.slab.shown.find(ui.key("root")) is .Some(_)
-    assert w.slab.shown.find(ui.key("root").child("header")) is .Some(_)
-    assert w.slab.shown.find(ui.key("root").child("main").child("hosts-view")) is .Some(_)
-    assert w.slab.shown.find(ui.key("root").child("footer")) is .Some(_)
+    assert find_hitbox(app, "host:prod") is .Some(_)
+    assert find_hitbox(app, "host:staging") is .Some(_)
+    assert find_hitbox(app, "tab-keys") is .Some(_)
+    assert find_hitbox(app, "host-search") is .Some(_)
+    assert find_hitbox(app, "connect-btn") is .Some(_)
+    assert find_hitbox(app, "add-host") is .Some(_)
 }
 
 test "renders keys view" {
     let app = sample_app()
     app.tab = .Keys
-    let w = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
-    let sh = ui.Window.headless(.Dark)
-    let _ = w.step_with(app, mut sh, ui.OutlineText {}, bastion.root_draw)
-    assert w.slab.shown.find(ui.key("root").child("main").child("keys-view")) is .Some(_)
+    assert find_hitbox(app, "key:id_ed25519") is .Some(_)
+    assert find_hitbox(app, "gen-key") is .Some(_)
+    assert find_hitbox(app, "pub-btn") is .Some(_)
 }
 
 test "renders doctor view" {
     let app = sample_app()
     app.tab = .Doctor
-    let w = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
-    let sh = ui.Window.headless(.Dark)
-    let _ = w.step_with(app, mut sh, ui.OutlineText {}, bastion.root_draw)
-    assert w.slab.shown.find(ui.key("root").child("main").child("doctor-view")) is .Some(_)
+    assert find_hitbox(app, "doc-refresh") is .Some(_)
+    assert find_hitbox(app, "doc-fix") is .Some(_)
 }
 
 test "renders tunnels view" {
     let app = sample_app()
     app.tab = .Tunnels
-    let w = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
-    let sh = ui.Window.headless(.Dark)
-    let _ = w.step_with(app, mut sh, ui.OutlineText {}, bastion.root_draw)
-    assert w.slab.shown.find(ui.key("root").child("main").child("tunnels-view")) is .Some(_)
+    assert find_hitbox(app, "add-tunnel") is .Some(_)
 }
 
 test "renders add-host overlay" {
     let app = sample_app()
     app.overlay = .AddHost
-    let w = ui.Scene.open<bastion.Msg>(64u64, 1180.0, 760.0)
-    let sh = ui.Window.headless(.Dark)
-    let _ = w.step_with(app, mut sh, ui.OutlineText {}, bastion.root_draw)
-    assert w.slab.shown.find(ui.key("root").child("main").child("overlay")) is .Some(_)
+    assert find_hitbox(app, "submit") is .Some(_)
+    assert find_hitbox(app, "cancel") is .Some(_)
+    assert find_hitbox(app, "f1") is .Some(_)
+    assert find_hitbox(app, "f2") is .Some(_)
+}
+
+test "click hit-test resolves the host row id" {
+    let app = sample_app()
+    let .Some(target) = find_hitbox(app, "host:staging") else { return }
+    let bounds = target.bounds
+    let center = bloodui.point(bloodui.px(bounds.origin().x.value + bounds.size().width.value * 0.5),
+        bloodui.px(bounds.origin().y.value + bounds.size().height.value * 0.5))
+    let .Some(w) = headless() else { return }
+    let rendered = try { let _ = w.render(bastion.root_view(app))?; true } catch { _ => false }
+    assert rendered
+    let bapp = bloodui.App.new()
+    let res = w.dispatch_mouse(.Down(bloodui.MouseDownEvent { position: center, button: .Left, modifiers: bloodui.Modifiers {}, click_count: 1u64 }), mut bapp)
+    assert res.element is .Some(_)
+    if res.element is .Some(el) {
+        assert el.value == "host:staging"
+        assert bastion.msg_for_element(el.value.clone()) is .Some(.SelectHost(_))
+    }
+    bapp.close()
+}
+
+fn key(spec: str) -> Option<bloodui.Keystroke> {
+    let parsed = try { bloodui.Keystroke.parse(spec)? } catch { _ => return .None }
+    .Some(parsed)
+}
+
+test "keyboard entry edits the focused field and Escape closes it" {
+    provide { std.sys.Host } {
+        let app = sample_app()
+        send(mut app, .OpenAddHost)
+        bastion.focus_default(mut app)
+        assert app.focus == "f1"
+        let .Some(k_a) = key("a") else { return }
+        let .Some(k_b) = key("b") else { return }
+        let .Some(k_back) = key("backspace") else { return }
+        let .Some(k_tab) = key("tab") else { return }
+        let .Some(k_esc) = key("escape") else { return }
+        let typed = bastion.press_key(mut app, k_a)
+        assert typed && app.d1 == "a"
+        let more = bastion.press_key(mut app, k_b)
+        assert more && app.d1 == "ab"
+        let back = bastion.press_key(mut app, k_back)
+        assert back && app.d1 == "a"
+        let tab = bastion.press_key(mut app, k_tab)
+        assert tab && app.focus == "f2"
+        let esc = bastion.press_key(mut app, k_esc)
+        assert esc && app.overlay is .None && app.focus.len() == 0u64
+    }
+}
+
+test "ui click plumbing selects hosts and opens dialogs" {
+    provide { std.sys.Host } {
+        let app = sample_app()
+        bastion.click_element(mut app, "host:staging")
+        assert app.sel == "staging"
+        bastion.click_element(mut app, "add-host")
+        assert app.overlay is .AddHost
+        assert app.focus == "f1"
+        let .Some(k_esc) = key("escape") else { return }
+        assert bastion.press_key(mut app, k_esc)
+        assert app.overlay is .None
+        bastion.click_element(mut app, "tab-keys")
+        assert app.tab is .Keys
+    }
+}
+
+test "session overlay aligns the run button with the input" {
+    let app = sample_app()
+    app.overlay = .Session
+    let .Some(inp) = find_hitbox(app, "sess-input") else { return }
+    let .Some(run) = find_hitbox(app, "sess-run") else { return }
+    let in_b = inp.bounds
+    let run_b = run.bounds
+    assert run_b.origin().x.value >= in_b.origin().x.value + in_b.size().width.value
+    let in_mid = in_b.origin().y.value + in_b.size().height.value * 0.5
+    let run_mid = run_b.origin().y.value + run_b.size().height.value * 0.5
+    let diff = in_mid - run_mid
+    assert diff < 1.0 && diff > -1.0
 }
 
 test "visible_hosts filters by search query" {

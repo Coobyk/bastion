@@ -87,6 +87,11 @@ pub struct App {
     pub sess_input: str
     pub sess_output: str
     pub sess_ok: bool
+    pub focus: str
+    pub scroll_hosts: f32
+    pub scroll_keys: f32
+    pub scroll_tunnels: f32
+    pub scroll_doctor: f32
 }
 
 pub fn new_app() -> App {
@@ -126,6 +131,11 @@ pub fn new_app() -> App {
         sess_input: ""
         sess_output: ""
         sess_ok: true
+        focus: ""
+        scroll_hosts: 0.0
+        scroll_keys: 0.0
+        scroll_tunnels: 0.0
+        scroll_doctor: 0.0
     }
 }
 
@@ -301,6 +311,89 @@ fn clear_dialog(mut s: App) {
     s.d5 = ""
     s.d6 = ""
     s.d7 = ""
+}
+
+/// Field ids that participate in Tab focus cycling for the active overlay.
+pub fn overlay_field_ids(s: App) -> Vec<str> {
+    let ov = s.overlay
+    if ov is .AddHost || ov is .EditHost {
+        return ["f1".clone(), "f2".clone(), "f3".clone(), "f4".clone(), "f5".clone(), "f6".clone(), "f7".clone()]
+    }
+    if ov is .ImportKey { return ["f1".clone(), "f2".clone(), "f3".clone()] }
+    if ov is .AddTunnel { return ["f1".clone(), "f2".clone(), "f3".clone(), "f4".clone(), "f5".clone(), "f6".clone()] }
+    if ov is .GenerateKey || ov is .KeyComment || ov is .KeyInstall || ov is .KeyExport { return ["f1".clone()] }
+    if ov is .Session { return ["sess-input".clone()] }
+    []
+}
+
+/// Focus the first editable field of the active overlay (or the host filter).
+pub fn focus_default(mut s: App) {
+    let ids = overlay_field_ids(s)
+    if ids.len() > 0u64 {
+        s.focus = ids[0u64].clone()
+    } else if s.overlay is .None {
+        s.focus = ""
+    } else {
+        s.focus = ""
+    }
+}
+
+pub fn cycle_focus(mut s: App) {
+    let ids = overlay_field_ids(s)
+    if ids.len() == 0u64 { return }
+    let cur = s.focus.clone()
+    let next = ids[0u64].clone()
+    for i in 0..ids.len() {
+        if ids[i].clone() == cur {
+            next = ids[(i + 1u64) % ids.len()].clone()
+        }
+    }
+    s.focus = next.clone()
+}
+
+fn drop_last_char(value: str) -> str {
+    if value.len() == 0u64 { return "".clone() }
+    let end = value.len() - 1u64
+    while end > 0u64 && (value.byte(end) & 0xC0u8) == 0x80u8 {
+        end -= 1u64
+    }
+    value[0..end].clone()
+}
+
+pub fn focused_input(mut s: App, text: str) -> bool {
+    let id = s.focus.clone()
+    if id == "host-search" {
+        s.query = "${s.query}${text}"
+        ensure_selection(mut s)
+        return true
+    }
+    if id == "sess-input" { s.sess_input = "${s.sess_input}${text}"; return true }
+    if id == "f1" { s.d1 = "${s.d1}${text}"; return true }
+    if id == "f2" { s.d2 = "${s.d2}${text}"; return true }
+    if id == "f3" { s.d3 = "${s.d3}${text}"; return true }
+    if id == "f4" { s.d4 = "${s.d4}${text}"; return true }
+    if id == "f5" { s.d5 = "${s.d5}${text}"; return true }
+    if id == "f6" { s.d6 = "${s.d6}${text}"; return true }
+    if id == "f7" { s.d7 = "${s.d7}${text}"; return true }
+    false
+}
+
+pub fn focused_backspace(mut s: App) -> bool {
+    let id = s.focus.clone()
+    if id == "host-search" {
+        s.query = drop_last_char(s.query.clone())
+        ensure_selection(mut s)
+        return true
+    }
+    if id == "sess-input" { s.sess_input = drop_last_char(s.sess_input.clone()); return true }
+    if id == "f1" { s.d1 = drop_last_char(s.d1.clone()); return true }
+    if id == "f2" { s.d2 = drop_last_char(s.d2.clone()); return true }
+    if id == "f3" { s.d3 = drop_last_char(s.d3.clone()); return true }
+    if id == "f4" { s.d4 = drop_last_char(s.d4.clone()); return true }
+    if id == "f5" { s.d5 = drop_last_char(s.d5.clone()); return true }
+    if id == "f6" { s.d6 = drop_last_char(s.d6.clone()); return true }
+    if id == "f7" { s.d7 = drop_last_char(s.d7.clone()); return true }
+    false
 }
 
 pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Random } {

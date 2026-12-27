@@ -9,6 +9,43 @@ Lock {
       path: "pkg/abi"
     }
     LockedDep {
+      name: "bloodui"
+      url: "https://github.com/Mail-0/BloodUI.git"
+      version: "0.1.0"
+      commit: "150b63f09a00503fe28c4d69764e4e62eab9f5c6"
+      hash: "blake3:db3baccfde1fb06299de1c0ad9b8fe766566f7c61c6e097c3387c6cb6ea6967b"
+      deps: ["image", "svg", "ui", "xml"]
+      caps: [.Fs]
+      allow_ffi: true
+    }
+    LockedDep {
+      name: "color"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      commit: "f3fc22cb0beab5bef698feaf274a7d472deb61af"
+      hash: "blake3:10615a3e4d09ddcda6aa3cc7de6699be8cffde97037a1aa2ed19f725625908d6"
+      path: "pkg/color"
+    }
+    LockedDep {
+      name: "image"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.23"
+      commit: "f3fc22cb0beab5bef698feaf274a7d472deb61af"
+      hash: "blake3:20870c8acdd0f00938df9b12731d0baee38de3d8118a78e5c5dbd4322fcd6bea"
+      path: "pkg/image"
+    }
+    LockedDep {
+      name: "svg"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.23"
+      commit: "f3fc22cb0beab5bef698feaf274a7d472deb61af"
+      hash: "blake3:7ec60e27a618b991dd4d82a69844a9797e7eeeec71706f1e5ae8d9c806e4235e"
+      path: "pkg/svg"
+      deps: ["color", "xml"]
+    }
+    LockedDep {
       name: "ui"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
@@ -28,17 +65,6 @@ Lock {
       commit: "f3fc22cb0beab5bef698feaf274a7d472deb61af"
       hash: "blake3:8e969fbd03bc5199a1ebfa43991274f03f07adafa34d7de83b933cffde716a67"
       path: "pkg/ui/android"
-      deps: ["ui", "ui.tokens"]
-      allow_ffi: true
-    }
-    LockedDep {
-      name: "ui.app"
-      url: "https://github.com/anomalyco/blood.git"
-      version: "0.1.0"
-      ref: "refs/tags/v0.0.23"
-      commit: "f3fc22cb0beab5bef698feaf274a7d472deb61af"
-      hash: "blake3:477c6b5bb9afb53cc66b83e156c159160a6330dd7b17dea0114ee75511226115"
-      path: "pkg/ui/app"
       deps: ["ui", "ui.tokens"]
       allow_ffi: true
     }
@@ -81,6 +107,15 @@ Lock {
       commit: "f3fc22cb0beab5bef698feaf274a7d472deb61af"
       hash: "blake3:d275be61948974cf0b468b96c8951d0096cb70eac0be945800abdc2e294dfe42"
       path: "pkg/ui/tokens"
+    }
+    LockedDep {
+      name: "xml"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.23"
+      commit: "f3fc22cb0beab5bef698feaf274a7d472deb61af"
+      hash: "blake3:ca2dd77929802bd272f4bb002db52121cb9a962fe95f6949831f1b8f889f070e"
+      path: "pkg/xml"
     }
   ]
 }

@@ -1,417 +1,363 @@
 namespace bastion
 
-fn mono(size: f32) -> ui.Font {
-    ui.Font.sized(size, ui.FACE_MONO)
+// BloodUI desktop view: builds the Bastion UI as a bloodui.Div tree each frame.
+
+fn bui_txt(content: str, color: bloodui.Rgba, size: f32) -> bloodui.TextElement {
+    bloodui.text(content.clone()).font_size(bloodui.px(size)).text_color(color)
 }
 
-fn text_style(mut v: ui.View<Msg>, color: ui.Color, size: f32) -> ui.StyleId {
-    v.style(ui.Style { color: .Some(color), font: mono(size) })
+fn bui_rule(p: theme.BuiPalette) -> bloodui.Div {
+    bloodui.div().w_full().h(.Px(1.0)).bg(p.border)
 }
 
-fn field_look(mut v: ui.View<Msg>, p: theme.Palette, bg: ui.Color, empty: bool) -> ui.StyleId {
-    v.style(ui.Style {
-        bg: .Some(bg)
-        border_w: 1.0
-        border: .Some(p.border)
-        pad: ui.Insets.xy(8.0, 5.0)
-        color: .Some(if empty { p.muted } else { p.text })
-        caret_ink: .Some(p.text)
-    })
+fn bui_vrule(p: theme.BuiPalette) -> bloodui.Div {
+    bloodui.div().w(.Px(1.0)).h_full().bg(p.border)
 }
 
-fn field_spec(mut v: ui.View<Msg>, p: theme.Palette, bg: ui.Color, value: str) -> ui.FieldSpec {
-    ui.FieldSpec { style: field_look(mut v, p, bg, value.len() == 0u64), font: .Some(mono(12.5)) }
+fn bui_grow() -> bloodui.Div {
+    bloodui.div().flex_grow().h(.Px(1.0))
 }
 
-fn form_field(mut v: ui.View<Msg>, p: theme.Palette, key: str, label: str, value: str, send: |move str| -> Msg) {
-    let spec = field_spec(mut v, p, p.bg, value.clone())
-    v.field(key, label, value, spec, send)
-    v.on_key(ui.KeyIn.Enter, ui.Mods {}, .SubmitDialog)
+fn bui_primary_btn(id: str, label: str, p: theme.BuiPalette) -> bloodui.Div {
+    bloodui.div().id(bloodui.ElementId.new(id.clone())).flex().flex_row().items_center().justify_center()
+        .px(10.0).h(.Px(26.0)).bg(p.primary).cursor_pointer()
+        .child(bui_txt(label, p.on_accent, 12.5))
 }
 
-fn primary_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, move msg: Msg) {
-    let st = v.style(ui.Style { bg: .Some(p.primary), hover_bg: .Some(p.primary_hover), pad: ui.Insets.xy(10.0, 4.0) })
-    let tx = text_style(mut v, p.on_accent, 12.5)
-    v.row(key, ui.Box { w: .Hug, h: .Fixed(26.0), align: .Center }, |mut v| {
-        v.on_click(move msg)
-        v.text("t", label, tx)
-    })
+fn bui_link_btn(id: str, label: str, p: theme.BuiPalette) -> bloodui.Div {
+    bloodui.div().id(bloodui.ElementId.new(id.clone())).flex().flex_row().items_center()
+        .px(8.0).h(.Px(26.0)).cursor_pointer()
+        .child(bui_txt(label, p.primary, 12.5))
 }
 
-fn link_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, move msg: Msg) {
-    let st = v.style(ui.Style { hover_bg: .Some(p.surface), pad: ui.Insets.xy(8.0, 4.0) })
-    let tx = text_style(mut v, p.primary, 12.5)
-    v.row(key, ui.Box { w: .Hug, h: .Fixed(26.0), align: .Center }, |mut v| {
-        v.on_click(move msg)
-        v.text("t", label, tx)
-    })
+fn bui_danger_btn(id: str, label: str, p: theme.BuiPalette) -> bloodui.Div {
+    bloodui.div().id(bloodui.ElementId.new(id.clone())).flex().flex_row().items_center()
+        .px(8.0).h(.Px(26.0)).cursor_pointer()
+        .child(bui_txt(label, p.danger, 12.5))
 }
 
-fn danger_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, move msg: Msg) {
-    let st = v.style(ui.Style { hover_bg: .Some(p.danger_soft), pad: ui.Insets.xy(8.0, 4.0) })
-    let tx = text_style(mut v, p.danger, 12.5)
-    v.row(key, ui.Box { w: .Hug, h: .Fixed(26.0), align: .Center }, |mut v| {
-        v.on_click(move msg)
-        v.text("t", label, tx)
-    })
+fn bui_quiet_btn(id: str, label: str, p: theme.BuiPalette) -> bloodui.Div {
+    bloodui.div().id(bloodui.ElementId.new(id.clone())).flex().flex_row().items_center()
+        .px(6.0).h(.Px(24.0)).cursor_pointer()
+        .child(bui_txt(label, p.muted, 12.0))
 }
 
-fn quiet_button(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, move msg: Msg) {
-    let st = v.style(ui.Style { hover_bg: .Some(p.surface), pad: ui.Insets.xy(6.0, 3.0) })
-    let tx = text_style(mut v, p.muted, 12.0)
-    v.row(key, ui.Box { w: .Hug, h: .Fixed(24.0), align: .Center }, |mut v| {
-        v.on_click(move msg)
-        v.text("t", label, tx)
-    })
+fn bui_tab(id: str, label: str, p: theme.BuiPalette, active: bool) -> bloodui.Div {
+    bloodui.div().id(bloodui.ElementId.new(id.clone())).flex().flex_row().items_center()
+        .px(5.0).h(.Px(22.0)).cursor_pointer()
+        .child(bui_txt(label, if active { p.primary } else { p.muted }, 13.0))
 }
 
-fn header_tab(mut v: ui.View<Msg>, key: str, label: str, p: theme.Palette, active: bool, move msg: Msg) {
-    let st = v.style(ui.Style { hover_bg: .Some(p.surface), pad: ui.Insets.xy(5.0, 2.0) })
-    let tx = text_style(mut v, if active { p.primary } else { p.muted }, 13.0)
-    v.row(key, ui.Box { w: .Hug, h: .Fixed(22.0), align: .Center }, |mut v| {
-        v.on_click(move msg)
-        v.text("t", label, tx)
-    })
+fn bui_field(s: App, id: str, label: str, value: str, p: theme.BuiPalette, h: f32) -> bloodui.Div {
+    let focused = s.focus == id
+    let shown = if value.len() > 0u64 { value.clone() } else { label.clone() }
+    let ink = if value.len() > 0u64 { p.text } else { p.muted }
+    bloodui.div().id(bloodui.ElementId.new(id.clone())).flex().flex_row().items_center()
+        .w_full().h(.Px(h)).px(8.0).bg(p.bg)
+        .border_1().border_color(if focused { p.primary } else { p.border })
+        .cursor_text().overflow_hidden()
+        .child(bui_txt(shown, ink, 12.5))
 }
 
-fn kv_row(mut v: ui.View<Msg>, key: str, label: str, value: str, p: theme.Palette) {
-    if value.len() == 0u64 { return }
-    let l = text_style(mut v, p.muted, 12.0)
-    let val = text_style(mut v, p.text, 12.0)
-    v.row(key, ui.Box { gap: 8.0, h: .Hug }, |mut v| {
-        v.col("lbl", ui.Box { w: .Fixed(120.0), h: .Hug }, |mut v| {
-            v.text("t", label, l)
-        })
-        v.col("val", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-            v.text("t", value, val)
-        })
-    })
+fn bui_kv(label: str, value: str, p: theme.BuiPalette) -> bloodui.Div {
+    bloodui.div().flex().flex_row().gap(8.0).w_full()
+        .child(bloodui.div().w(.Px(120.0)).flex_shrink_0().child(bui_txt(label, p.muted, 12.0)))
+        .child(bloodui.div().flex_1().child(bui_txt(value, p.text, 12.0)))
 }
 
-fn severity_label(sev: str) -> str {
-    if sev == "ok" { return "ok".clone() }
-    if sev == "warn" { return "warn".clone() }
-    if sev == "fail" { return "fail".clone() }
-    if sev == "info" { return "info".clone() }
-    "info".clone()
-}
-
-fn severity_color(sev: str, p: theme.Palette) -> ui.Color {
+fn bui_severity_color(sev: str, p: theme.BuiPalette) -> bloodui.Rgba {
     if sev == "ok" { return p.ok }
     if sev == "warn" { return p.warn }
     if sev == "fail" { return p.danger }
     p.muted
 }
 
-fn draw_header(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
-    let chip_st = v.style(ui.Style { bg: .Some(p.primary), pad: ui.Insets.xy(6.0, 1.0) })
-    let chip_tx = text_style(mut v, p.on_accent, 13.0)
-    let ver_st = text_style(mut v, p.muted, 11.5)
-    v.row("header", ui.Box { h: .Fixed(40.0), w: .Fill, pad: ui.Insets.xy(10.0, 0.0), gap: 6.0, align: .Center }, |mut v| {
-        v.col("chip", ui.Box { w: .Hug, style: chip_st, h: .Fixed(22.0), align: .Center, justify: .Center }, |mut v| {
-            v.text("t", " BASTION ", chip_tx)
-        })
-        v.spacer("gap", .Fixed(6.0), .Fixed(1.0))
-        header_tab(mut v, "tab-hosts", "[1] Hosts", p, s.tab is .Hosts, .SetTab(.Hosts))
-        header_tab(mut v, "tab-keys", "[2] Keys", p, s.tab is .Keys, .SetTab(.Keys))
-        header_tab(mut v, "tab-tunnels", "[3] Tunnels", p, s.tab is .Tunnels, .SetTab(.Tunnels))
-        header_tab(mut v, "tab-doctor", "[4] Doctor", p, s.tab is .Doctor, .SetTab(.Doctor))
-        v.spacer("grow", .Fill, .Fixed(1.0))
-        quiet_button(mut v, "refresh-top", "refresh", p, .Refresh)
-        if s.version_label.len() > 0u64 {
-            v.text("ver", s.version_label.clone(), ver_st)
-        }
-    })
-    v.rect("header-rule", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
+fn bui_header(s: App, p: theme.BuiPalette) -> bloodui.Div {
+    let row = bloodui.div().flex().flex_row().items_center().w_full().h(.Px(40.0)).px(10.0).gap(6.0)
+        .child(bloodui.div().flex().flex_row().items_center().justify_center().px(6.0).h(.Px(22.0)).bg(p.primary)
+            .child(bui_txt(" BASTION ", p.on_accent, 13.0)))
+        .child(bui_tab("tab-hosts", "[1] Hosts", p, s.tab is .Hosts))
+        .child(bui_tab("tab-keys", "[2] Keys", p, s.tab is .Keys))
+        .child(bui_tab("tab-tunnels", "[3] Tunnels", p, s.tab is .Tunnels))
+        .child(bui_tab("tab-doctor", "[4] Doctor", p, s.tab is .Doctor))
+        .child(bui_grow())
+        .child(bui_quiet_btn("refresh-top", "refresh", p))
+    if s.version_label.len() > 0u64 {
+        row = row.child(bui_txt(s.version_label.clone(), p.muted, 11.5))
+    }
+    bloodui.div().flex().flex_col().w_full().child(row).child(bui_rule(p))
 }
 
-fn draw_footer(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
-    v.rect("footer-rule", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
+fn bui_footer(s: App, p: theme.BuiPalette) -> bloodui.Div {
     let msg_col = if s.status_error { p.danger } else { p.ok }
-    let msg_st = text_style(mut v, msg_col, 12.0)
-    let meta_st = text_style(mut v, p.muted, 11.5)
-    v.row("footer", ui.Box { h: .Fixed(26.0), w: .Fill, pad: ui.Insets.xy(10.0, 0.0), gap: 10.0, align: .Center }, |mut v| {
-        if s.status.len() > 0u64 {
-            v.text("status", s.status.clone(), msg_st)
-        }
-        v.spacer("grow", .Fill, .Fixed(1.0))
-        v.text("hints", "${s.hosts.len()} hosts · ${s.keys.len()} keys · ${s.tunnels.len()} tunnels", meta_st)
-    })
+    let row = bloodui.div().flex().flex_row().items_center().w_full().h(.Px(26.0)).px(10.0).gap(10.0)
+    if s.status.len() > 0u64 {
+        row = row.child(bui_txt(s.status.clone(), msg_col, 12.0))
+    }
+    row = row.child(bui_grow()).child(bui_txt("${s.hosts.len()} hosts | ${s.keys.len()} keys | ${s.tunnels.len()} tunnels", p.muted, 11.5))
+    bloodui.div().flex().flex_col().w_full().child(bui_rule(p)).child(row)
 }
 
-fn draw_hosts(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
+fn bui_list_row(s: App, id: str, selected: bool, p: theme.BuiPalette, move content: bloodui.Div) -> bloodui.Div {
+    bloodui.div().id(bloodui.ElementId.new(id.clone())).flex().flex_col().w_full().gap(0.0).px(8.0).py(4.0)
+        .bg(if selected { p.surface } else { p.bg }).cursor_pointer().child(move content)
+}
+
+fn bui_scroller(pane: str, move content: bloodui.Div, offset: f32, p: theme.BuiPalette) -> bloodui.Div {
+    bloodui.div().id(bloodui.ElementId.new(pane.clone())).relative().flex_1().w_full().overflow_hidden()
+        .child(bloodui.div().absolute().left(.Px(0.0)).top(.Px(-offset)).w_full().flex().flex_col().gap(0.0).child(move content))
+}
+
+fn bui_hosts(s: App, p: theme.BuiPalette) -> bloodui.Div {
     let rows = visible_hosts(s)
-    let search_spec = field_spec(mut v, p, p.panel, s.query.clone())
-    let empty_st = text_style(mut v, p.muted, 12.5)
-    v.row("hosts-view", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
-        v.col("hosts-list-pane", ui.Box { w: .Fixed(430.0), h: .Fill, gap: 6.0, pad: ui.Insets.all(10.0) }, |mut v| {
-            v.field("host-search", "filter", s.query.clone(), search_spec, |move x| .SetQuery(x))
-            v.row("list-meta", ui.Box { gap: 2.0, h: .Fixed(24.0), align: .Center }, |mut v| {
-                link_button(mut v, "sort-btn", "sort: ${sort_label(s.sort.clone())}", p, .CycleSort)
-                link_button(mut v, "hidden-btn", if s.show_hidden { "hidden: on" } else { "hidden: off" }, p, .ToggleShowHidden)
-                v.spacer("g", .Fill, .Fixed(1.0))
-                link_button(mut v, "add", "+ add host", p, .OpenAddHost)
-            })
-            v.scroll("hosts-scroll", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
-                if rows.len() == 0u64 {
-                    let hint = if s.hosts.len() == 0u64 { "  No SSH hosts found in ~/.ssh/config." } else { "  No hosts match filter." }
-                    v.text("empty", hint, empty_st)
-                }
-                for i in 0..rows.len() {
-                    let h = rows[i].clone()
-                    let selected = h.alias == s.sel
-                    let row_st = v.style(ui.Style { bg: .Some(if selected { p.surface } else { p.bg }), hover_bg: .Some(p.surface), pad: ui.Insets.xy(8.0, 4.0) })
-                    let label_st = text_style(mut v, if selected { p.primary } else { p.text }, 13.0)
-                    let dest_st = text_style(mut v, p.muted, 11.5)
-                    let star_st = text_style(mut v, p.warn, 12.0)
-                    v.col_ix(i, ui.Box { style: row_st, h: .Hug, gap: 0.0 }, |mut v| {
-                        v.on_click(.SelectHost(h.alias.clone()))
-                        v.row("top", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                            v.text("label", display_label(h.clone()), label_st)
-                            if h.favorite { v.text("star", "★", star_st) }
-                            if h.hidden { v.text("hid", "hidden", dest_st) }
-                        })
-                        v.text("dest", "  ${model.host_summary(h.clone())}", dest_st)
-                    })
-                }
-            })
-        })
-        v.rect("rule-v", ui.Box { w: .Fixed(1.0), h: .Fill, style: v.style(ui.Style { bg: .Some(p.border) }) })
-        v.col("host-detail", ui.Box { h: .Fill, w: .Fill, gap: 6.0, pad: ui.Insets.all(14.0) }, |mut v| {
-            if find_host(s, s.sel.clone()) is .Some(h) {
-                let name_st = text_style(mut v, p.primary, 16.0)
-                let summary_st = text_style(mut v, p.muted, 12.0)
-                let sec_st = text_style(mut v, p.muted, 11.0)
-                v.text("name", display_label(h.clone()), name_st)
-                let known = if h.knownHost { "known host" } else { "not in known_hosts" }
-                v.text("summary", "${model.host_summary(h.clone())}  ·  ${known}", summary_st)
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    primary_button(mut v, "connect-btn", "Connect", p, .Connect)
-                    link_button(mut v, "edit-btn", "Edit", p, .OpenEditHost)
-                    link_button(mut v, "fav-btn", if h.favorite { "Unfavorite" } else { "Favorite" }, p, .ToggleFavorite)
-                    danger_button(mut v, "delete-btn", "Delete", p, .OpenDeleteHost)
-                })
-                v.row("actions2", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    link_button(mut v, "hide-btn", if h.hidden { "Unhide" } else { "Hide" }, p, .ToggleHidden)
-                    if !h.managed {
-                        link_button(mut v, "promote-btn", "Promote to Bast managed", p, .PromoteHost)
-                    }
-                    if h.knownHost {
-                        link_button(mut v, "forget-btn", "Forget known host", p, .RemoveKnownHost)
-                    }
-                })
-                v.text("sec-access", "Access", sec_st)
-                v.rect("sep", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
-                v.scroll("detail-scroll", ui.Box { h: .Fill, w: .Fill, gap: 4.0 }, |mut v| {
-                    kv_row(mut v, "hostname", "Hostname", h.hostname.clone(), p)
-                    kv_row(mut v, "user", "User", h.user.clone(), p)
-                    kv_row(mut v, "port", "Port", h.port.clone(), p)
-                    kv_row(mut v, "auth", "Auth", h.authentication.clone(), p)
-                    kv_row(mut v, "identity", "Identity", model.join_lines(h.identityFiles.clone()), p)
-                    kv_row(mut v, "proxy", "Proxy jump", h.proxyJump.clone(), p)
-                    kv_row(mut v, "group", "Group", h.group.clone(), p)
-                    kv_row(mut v, "tags", "Tags", model.join_tags(h.tags.clone()), p)
-                    kv_row(mut v, "env", "Environment", h.environment.clone(), p)
-                    kv_row(mut v, "notes", "Notes", h.notes.clone(), p)
-                    kv_row(mut v, "source", "Source", h.source.clone(), p)
-                    kv_row(mut v, "managed", "Managed", yes_no(h.managed), p)
-                    kv_row(mut v, "synced", "Synced", yes_no(h.synced), p)
-                    kv_row(mut v, "connections", "Used", if h.connectionCount > 0u64 { "${h.connectionCount}×" } else { "".clone() }, p)
-                })
-            } else {
-                let hint = "  Select a host to see its details."
-                v.text("hint", hint, empty_st)
-            }
-        })
-    })
+    let list = bloodui.div().flex().flex_col().w(.Px(430.0)).flex_shrink_0().h_full().gap(6.0).p(10.0)
+        .child(bui_field(s, "host-search", "filter", s.query.clone(), p, 32.0))
+        .child(bloodui.div().flex().flex_row().items_center().gap(2.0).h(.Px(24.0))
+            .child(bui_link_btn("sort-btn", "sort: ${sort_label(s.sort.clone())}", p))
+            .child(bui_link_btn("hidden-btn", if s.show_hidden { "hidden: on" } else { "hidden: off" }, p))
+            .child(bui_grow())
+            .child(bui_link_btn("add-host", "+ add host", p)))
+    let items = bloodui.div().flex().flex_col().w_full().gap(0.0)
+    if rows.len() == 0u64 {
+        let hint = if s.hosts.len() == 0u64 { "  No SSH hosts found in ~/.ssh/config." } else { "  No hosts match filter." }
+        items = items.child(bui_txt(hint, p.muted, 12.5))
+    }
+    for i in 0..rows.len() {
+        let h = rows[i].clone()
+        let selected = h.alias == s.sel
+        let top = bloodui.div().flex().flex_row().items_center().gap(6.0)
+            .child(bui_txt(display_label(h.clone()), if selected { p.primary } else { p.text }, 13.0))
+        if h.favorite { top = top.child(bui_txt("*", p.warn, 12.0)) }
+        if h.hidden { top = top.child(bui_txt("hidden", p.muted, 11.5)) }
+        let content = bloodui.div().flex().flex_col().w_full().gap(0.0)
+            .child(top)
+            .child(bui_txt("  ${model.host_summary(h.clone())}", p.muted, 11.5))
+        let rid = "host:${h.alias}"
+        items = items.child(bui_list_row(s, rid, selected, p, content))
+    }
+    list = list.child(bui_scroller("pane-hosts", items, s.scroll_hosts, p))
+
+    let detail = bloodui.div().flex().flex_col().flex_1().gap(6.0).p(14.0)
+    if find_host(s, s.sel.clone()) is .Some(h) {
+        detail = detail.child(bui_txt(display_label(h.clone()), p.primary, 16.0))
+        let known = if h.knownHost { "known host" } else { "not in known_hosts" }
+        detail = detail.child(bui_txt("${model.host_summary(h.clone())}  |  ${known}", p.muted, 12.0))
+        detail = detail.child(bloodui.div().flex().flex_row().items_center().gap(6.0)
+            .child(bui_primary_btn("connect-btn", "Connect", p))
+            .child(bui_link_btn("edit-btn", "Edit", p))
+            .child(bui_link_btn("fav-btn", if h.favorite { "Unfavorite" } else { "Favorite" }, p))
+            .child(bui_danger_btn("delete-btn", "Delete", p)))
+        let actions2 = bloodui.div().flex().flex_row().items_center().gap(6.0)
+            .child(bui_link_btn("hide-btn", if h.hidden { "Unhide" } else { "Hide" }, p))
+        if !h.managed {
+            actions2 = actions2.child(bui_link_btn("promote-btn", "Promote to Bast managed", p))
+        }
+        if h.knownHost {
+            actions2 = actions2.child(bui_link_btn("forget-btn", "Forget known host", p))
+        }
+        detail = detail.child(actions2)
+        detail = detail.child(bui_txt("Access", p.muted, 11.0))
+        detail = detail.child(bui_rule(p))
+        let info = bloodui.div().flex().flex_col().w_full().gap(4.0)
+        if h.hostname.len() > 0u64 { info = info.child(bui_kv("Hostname", h.hostname.clone(), p)) }
+        if h.user.len() > 0u64 { info = info.child(bui_kv("User", h.user.clone(), p)) }
+        if h.port.len() > 0u64 { info = info.child(bui_kv("Port", h.port.clone(), p)) }
+        if h.authentication.len() > 0u64 { info = info.child(bui_kv("Auth", h.authentication.clone(), p)) }
+        let ident = model.join_lines(h.identityFiles.clone())
+        if ident.len() > 0u64 { info = info.child(bui_kv("Identity", ident, p)) }
+        if h.proxyJump.len() > 0u64 { info = info.child(bui_kv("Proxy jump", h.proxyJump.clone(), p)) }
+        if h.group.len() > 0u64 { info = info.child(bui_kv("Group", h.group.clone(), p)) }
+        let tags = model.join_tags(h.tags.clone())
+        if tags.len() > 0u64 { info = info.child(bui_kv("Tags", tags, p)) }
+        if h.environment.len() > 0u64 { info = info.child(bui_kv("Environment", h.environment.clone(), p)) }
+        if h.notes.len() > 0u64 { info = info.child(bui_kv("Notes", h.notes.clone(), p)) }
+        if h.source.len() > 0u64 { info = info.child(bui_kv("Source", h.source.clone(), p)) }
+        info = info.child(bui_kv("Managed", yes_no(h.managed), p))
+        info = info.child(bui_kv("Synced", yes_no(h.synced), p))
+        if h.connectionCount > 0u64 { info = info.child(bui_kv("Used", "${h.connectionCount}x", p)) }
+        detail = detail.child(info)
+    } else {
+        detail = detail.child(bui_txt("  Select a host to see its details.", p.muted, 12.5))
+    }
+
+    bloodui.div().flex().flex_row().h_full().w_full()
+        .child(list)
+        .child(bui_vrule(p))
+        .child(detail)
 }
 
-fn draw_keys(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
-    let title_st = text_style(mut v, p.muted, 11.5)
-    let empty_st = text_style(mut v, p.muted, 12.5)
-    v.row("keys-view", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
-        v.col("keys-list-pane", ui.Box { w: .Fixed(430.0), h: .Fill, gap: 6.0, pad: ui.Insets.all(10.0) }, |mut v| {
-            v.row("keys-head", ui.Box { gap: 4.0, h: .Fixed(24.0), align: .Center }, |mut v| {
-                v.text("sec", "keys", title_st)
-                v.spacer("g", .Fill, .Fixed(1.0))
-                link_button(mut v, "gen-key", "+ generate", p, .OpenGenerateKey)
-                link_button(mut v, "imp-key", "+ import", p, .OpenImportKey)
-            })
-            v.scroll("keys-scroll", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
-                if s.keys.len() == 0u64 {
-                    v.text("empty", "  No SSH keys found.", empty_st)
-                }
-                for i in 0..s.keys.len() {
-                    let k = s.keys[i].clone()
-                    let selected = k.name == s.sel_key
-                    let row_st = v.style(ui.Style { bg: .Some(if selected { p.surface } else { p.bg }), hover_bg: .Some(p.surface), pad: ui.Insets.xy(8.0, 4.0) })
-                    let nm_st = text_style(mut v, if selected { p.primary } else { p.text }, 13.0)
-                    let mark_st = text_style(mut v, p.ok, 12.0)
-                    let off_st = text_style(mut v, p.muted, 12.0)
-                    v.row_ix(i, ui.Box { style: row_st, gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                        v.on_click(.SelectKey(k.name.clone()))
-                        if k.inAgent { v.text("mark", "●", mark_st) } else { v.text("mark", " ", off_st) }
-                        v.text("nm", k.name.clone(), nm_st)
-                    })
-                }
-            })
-        })
-        v.rect("rule-v", ui.Box { w: .Fixed(1.0), h: .Fill, style: v.style(ui.Style { bg: .Some(p.border) }) })
-        v.col("key-detail", ui.Box { h: .Fill, w: .Fill, gap: 6.0, pad: ui.Insets.all(14.0) }, |mut v| {
-            if find_key(s, s.sel_key.clone()) is .Some(k) {
-                let name_st = text_style(mut v, p.primary, 16.0)
-                let summary_st = text_style(mut v, p.muted, 12.0)
-                let fp_st = text_style(mut v, p.text, 12.0)
-                let owner = if k.managed { "Bast managed" } else { "external" }
-                let agent = if k.inAgent { " · agent cached" } else { "" }
-                v.text("name", k.name.clone(), name_st)
-                v.text("summary", "${k.algorithm}  ·  ${owner}${agent}", summary_st)
-                v.text("fingerprint", k.fingerprint.clone(), fp_st)
-                v.row("actions", ui.Box { gap: 4.0, h: .Hug, align: .Center }, |mut v| {
-                    primary_button(mut v, "pub-btn", "Show public key", p, .ShowPublicKey)
-                    link_button(mut v, "comment-btn", "Comment", p, .OpenKeyComment)
-                    link_button(mut v, "install-btn", "Install on host", p, .OpenKeyInstall)
-                })
-                v.row("actions2", ui.Box { gap: 4.0, h: .Hug, align: .Center }, |mut v| {
-                    link_button(mut v, "export-btn", "Export", p, .OpenKeyExport)
-                    if !k.managed {
-                        link_button(mut v, "promote-key", "Promote to Bast managed", p, .OpenKeyPromote)
-                    }
-                    danger_button(mut v, "del-key", "Delete", p, .OpenDeleteKey)
-                })
-                v.rect("sep", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
-                v.scroll("key-scroll", ui.Box { h: .Fill, w: .Fill, gap: 4.0 }, |mut v| {
-                    kv_row(mut v, "priv", "Private", k.privatePath.clone(), p)
-                    kv_row(mut v, "pub", "Public", k.publicPath.clone(), p)
-                    kv_row(mut v, "comment", "Comment", k.comment.clone(), p)
-                    kv_row(mut v, "refs", "Used by", if k.references.len() > 0u64 { model.join_lines(k.references.clone()) } else { "—".clone() }, p)
-                    kv_row(mut v, "managed", "Managed", yes_no(k.managed), p)
-                    kv_row(mut v, "agent", "In agent", yes_no(k.inAgent), p)
-                })
-            } else {
-                v.text("hint", "  Select a key to see its details.", empty_st)
-            }
-        })
-    })
+fn bui_keys(s: App, p: theme.BuiPalette) -> bloodui.Div {
+    let list = bloodui.div().flex().flex_col().w(.Px(430.0)).flex_shrink_0().h_full().gap(6.0).p(10.0)
+        .child(bloodui.div().flex().flex_row().items_center().gap(4.0).h(.Px(24.0))
+            .child(bui_txt("keys", p.muted, 11.5))
+            .child(bui_grow())
+            .child(bui_link_btn("gen-key", "+ generate", p))
+            .child(bui_link_btn("imp-key", "+ import", p)))
+    let items = bloodui.div().flex().flex_col().w_full().gap(0.0)
+    if s.keys.len() == 0u64 {
+        items = items.child(bui_txt("  No SSH keys found.", p.muted, 12.5))
+    }
+    for i in 0..s.keys.len() {
+        let k = s.keys[i].clone()
+        let selected = k.name == s.sel_key
+        let top = bloodui.div().flex().flex_row().items_center().gap(6.0)
+            .child(bui_txt(if k.inAgent { "*" } else { " " }, if k.inAgent { p.ok } else { p.muted }, 12.0))
+            .child(bui_txt(k.name.clone(), if selected { p.primary } else { p.text }, 13.0))
+        let rid = "key:${k.name}"
+        items = items.child(bui_list_row(s, rid, selected, p, top))
+    }
+    list = list.child(bui_scroller("pane-keys", items, s.scroll_keys, p))
+
+    let detail = bloodui.div().flex().flex_col().flex_1().gap(6.0).p(14.0)
+    if find_key(s, s.sel_key.clone()) is .Some(k) {
+        detail = detail.child(bui_txt(k.name.clone(), p.primary, 16.0))
+        let owner = if k.managed { "Bast managed" } else { "external" }
+        let agent = if k.inAgent { " | agent cached" } else { "" }
+        detail = detail.child(bui_txt("${k.algorithm}  |  ${owner}${agent}", p.muted, 12.0))
+        detail = detail.child(bui_txt(k.fingerprint.clone(), p.text, 12.0))
+        detail = detail.child(bloodui.div().flex().flex_row().items_center().gap(4.0)
+            .child(bui_primary_btn("pub-btn", "Show public key", p))
+            .child(bui_link_btn("comment-btn", "Comment", p))
+            .child(bui_link_btn("install-btn", "Install on host", p)))
+        let actions2 = bloodui.div().flex().flex_row().items_center().gap(4.0)
+            .child(bui_link_btn("export-btn", "Export", p))
+        if !k.managed {
+            actions2 = actions2.child(bui_link_btn("promote-key", "Promote to Bast managed", p))
+        }
+        actions2 = actions2.child(bui_danger_btn("del-key", "Delete", p))
+        detail = detail.child(actions2)
+        detail = detail.child(bui_rule(p))
+        let info = bloodui.div().flex().flex_col().w_full().gap(4.0)
+        if k.privatePath.len() > 0u64 { info = info.child(bui_kv("Private", k.privatePath.clone(), p)) }
+        if k.publicPath.len() > 0u64 { info = info.child(bui_kv("Public", k.publicPath.clone(), p)) }
+        if k.comment.len() > 0u64 { info = info.child(bui_kv("Comment", k.comment.clone(), p)) }
+        if k.references.len() > 0u64 { info = info.child(bui_kv("Used by", model.join_lines(k.references.clone()), p)) }
+        info = info.child(bui_kv("Managed", yes_no(k.managed), p))
+        info = info.child(bui_kv("In agent", yes_no(k.inAgent), p))
+        detail = detail.child(info)
+    } else {
+        detail = detail.child(bui_txt("  Select a key to see its details.", p.muted, 12.5))
+    }
+
+    bloodui.div().flex().flex_row().h_full().w_full()
+        .child(list)
+        .child(bui_vrule(p))
+        .child(detail)
 }
 
-fn draw_tunnels(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
-    let empty_st = text_style(mut v, p.muted, 12.5)
-    v.row("tunnels-view", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
-        v.col("tunnels-list-pane", ui.Box { w: .Fixed(430.0), h: .Fill, gap: 6.0, pad: ui.Insets.all(10.0) }, |mut v| {
-            v.row("tunnels-head", ui.Box { gap: 4.0, h: .Fixed(24.0), align: .Center }, |mut v| {
-                v.spacer("g", .Fill, .Fixed(1.0))
-                link_button(mut v, "add-tunnel", "+ add tunnel", p, .OpenAddTunnel)
-            })
-            v.scroll("tunnels-scroll", ui.Box { h: .Fill, w: .Fill, gap: 0.0 }, |mut v| {
-                if s.tunnels.len() == 0u64 {
-                    v.text("empty", "  No tunnels configured.", empty_st)
-                }
-                for i in 0..s.tunnels.len() {
-                    let t = s.tunnels[i].clone()
-                    let selected = t.name == s.sel_tunnel
-                    let row_st = v.style(ui.Style { bg: .Some(if selected { p.surface } else { p.bg }), hover_bg: .Some(p.surface), pad: ui.Insets.xy(8.0, 4.0) })
-                    let nm_st = text_style(mut v, if selected { p.primary } else { p.text }, 13.0)
-                    let sub_st = text_style(mut v, p.muted, 11.5)
-                    let running = t.state == "running"
-                    let mark_st = text_style(mut v, if running { p.ok } else { p.muted }, 12.0)
-                    v.col_ix(i, ui.Box { style: row_st, h: .Hug, gap: 0.0 }, |mut v| {
-                        v.on_click(.SelectTunnel(t.name.clone()))
-                        v.row("top", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                            v.text("mark", if running { "●" } else { "○" }, mark_st)
-                            v.text("nm", t.name.clone(), nm_st)
-                        })
-                        v.text("sub", "  ${t.host} · ${t.mode}", sub_st)
-                    })
-                }
-            })
-        })
-        v.rect("rule-v", ui.Box { w: .Fixed(1.0), h: .Fill, style: v.style(ui.Style { bg: .Some(p.border) }) })
-        v.col("tunnel-detail", ui.Box { h: .Fill, w: .Fill, gap: 6.0, pad: ui.Insets.all(14.0) }, |mut v| {
-            if find_tunnel(s, s.sel_tunnel.clone()) is .Some(t) {
-                let name_st = text_style(mut v, p.primary, 16.0)
-                let summary_st = text_style(mut v, p.muted, 12.0)
-                v.text("name", t.name.clone(), name_st)
-                v.text("summary", "${t.host}  ·  ${t.mode}  ·  ${t.state}", summary_st)
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    primary_button(mut v, "open-tunnel", "Open", p, .TunnelOpen(t.name.clone()))
-                    link_button(mut v, "close-tunnel", "Close", p, .TunnelClose(t.name.clone()))
-                    danger_button(mut v, "rm-tunnel", "Remove", p, .TunnelRemove(t.name.clone()))
-                })
-                v.rect("sep", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
-                v.scroll("tunnel-scroll", ui.Box { h: .Fill, w: .Fill, gap: 4.0 }, |mut v| {
-                    kv_row(mut v, "host", "Host", t.host.clone(), p)
-                    kv_row(mut v, "mode", "Mode", t.mode.clone(), p)
-                    kv_row(mut v, "local", "Local", t.local.clone(), p)
-                    kv_row(mut v, "remote", "Remote", t.remote.clone(), p)
-                    kv_row(mut v, "group", "Group", t.group.clone(), p)
-                    kv_row(mut v, "state", "State", t.state.clone(), p)
-                })
-            } else {
-                v.text("hint", "  Select a tunnel to see its details.", empty_st)
-            }
-        })
-    })
+fn bui_tunnels(s: App, p: theme.BuiPalette) -> bloodui.Div {
+    let list = bloodui.div().flex().flex_col().w(.Px(430.0)).flex_shrink_0().h_full().gap(6.0).p(10.0)
+        .child(bloodui.div().flex().flex_row().items_center().gap(4.0).h(.Px(24.0))
+            .child(bui_grow())
+            .child(bui_link_btn("add-tunnel", "+ add tunnel", p)))
+    let items = bloodui.div().flex().flex_col().w_full().gap(0.0)
+    if s.tunnels.len() == 0u64 {
+        items = items.child(bui_txt("  No tunnels configured.", p.muted, 12.5))
+    }
+    for i in 0..s.tunnels.len() {
+        let t = s.tunnels[i].clone()
+        let selected = t.name == s.sel_tunnel
+        let running = t.state == "running"
+        let top = bloodui.div().flex().flex_row().items_center().gap(6.0)
+            .child(bui_txt(if running { "o" } else { "-" }, if running { p.ok } else { p.muted }, 12.0))
+            .child(bui_txt(t.name.clone(), if selected { p.primary } else { p.text }, 13.0))
+        let content = bloodui.div().flex().flex_col().w_full().gap(0.0)
+            .child(top)
+            .child(bui_txt("  ${t.host} | ${t.mode}", p.muted, 11.5))
+        let rid = "tunnel:${t.name}"
+        items = items.child(bui_list_row(s, rid, selected, p, content))
+    }
+    list = list.child(bui_scroller("pane-tunnels", items, s.scroll_tunnels, p))
+
+    let detail = bloodui.div().flex().flex_col().flex_1().gap(6.0).p(14.0)
+    if find_tunnel(s, s.sel_tunnel.clone()) is .Some(t) {
+        detail = detail.child(bui_txt(t.name.clone(), p.primary, 16.0))
+        detail = detail.child(bui_txt("${t.host}  |  ${t.mode}  |  ${t.state}", p.muted, 12.0))
+        detail = detail.child(bloodui.div().flex().flex_row().items_center().gap(6.0)
+            .child(bui_primary_btn("tunnel-open:${t.name}", "Open", p))
+            .child(bui_link_btn("tunnel-close:${t.name}", "Close", p))
+            .child(bui_danger_btn("tunnel-rm:${t.name}", "Remove", p)))
+        detail = detail.child(bui_rule(p))
+        let info = bloodui.div().flex().flex_col().w_full().gap(4.0)
+        if t.host.len() > 0u64 { info = info.child(bui_kv("Host", t.host.clone(), p)) }
+        if t.mode.len() > 0u64 { info = info.child(bui_kv("Mode", t.mode.clone(), p)) }
+        if t.local.len() > 0u64 { info = info.child(bui_kv("Local", t.local.clone(), p)) }
+        if t.remote.len() > 0u64 { info = info.child(bui_kv("Remote", t.remote.clone(), p)) }
+        if t.group.len() > 0u64 { info = info.child(bui_kv("Group", t.group.clone(), p)) }
+        if t.state.len() > 0u64 { info = info.child(bui_kv("State", t.state.clone(), p)) }
+        detail = detail.child(info)
+    } else {
+        detail = detail.child(bui_txt("  Select a tunnel to see its details.", p.muted, 12.5))
+    }
+
+    bloodui.div().flex().flex_row().h_full().w_full()
+        .child(list)
+        .child(bui_vrule(p))
+        .child(detail)
 }
 
-fn draw_doctor(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
-    let title_st = text_style(mut v, p.primary, 16.0)
-    let health_st = text_style(mut v, if s.doctor.healthy { p.ok } else { p.warn }, 12.0)
-    let empty_st = text_style(mut v, p.muted, 12.5)
-    let cnt_ok = text_style(mut v, p.ok, 12.0)
-    let cnt_info = text_style(mut v, p.muted, 12.0)
-    let cnt_warn = text_style(mut v, p.warn, 12.0)
-    let cnt_fail = text_style(mut v, p.danger, 12.0)
-    v.col("doctor-view", ui.Box { h: .Fill, w: .Fill, gap: 8.0, pad: ui.Insets.all(14.0) }, |mut v| {
-        v.row("doc-head", ui.Box { gap: 10.0, h: .Fixed(26.0), align: .Center }, |mut v| {
-            v.text("t", "Doctor", title_st)
-            v.text("health", if s.doctor.healthy { "healthy" } else { "issues found" }, health_st)
-            v.spacer("g", .Fill, .Fixed(1.0))
-            quiet_button(mut v, "doc-refresh", "refresh", p, .Refresh)
-            if model.fixable_count(s.doctor.clone()) > 0u64 {
-                primary_button(mut v, "doc-fix", "Apply fixes", p, .RunDoctorFix)
-            }
-        })
-        v.row("doc-counts", ui.Box { gap: 14.0, h: .Hug, align: .Center }, |mut v| {
-            v.text("ok", "[ok] ${s.doctor.ok}", cnt_ok)
-            v.text("info", "[info] ${s.doctor.info}", cnt_info)
-            v.text("warn", "[warn] ${s.doctor.warn}", cnt_warn)
-            v.text("fail", "[fail] ${s.doctor.fail}", cnt_fail)
-        })
-        v.rect("sep", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(p.border) }) })
-        v.scroll("doc-scroll", ui.Box { h: .Fill, w: .Fill, gap: 2.0 }, |mut v| {
-            if s.doctor.findings.len() == 0u64 {
-                v.text("none", "  No findings.", empty_st)
-            }
-            for i in 0..s.doctor.findings.len() {
-                let f = s.doctor.findings[i].clone()
-                let sev_col = severity_color(f.severity.clone(), p)
-                let sev_st = text_style(mut v, sev_col, 12.0)
-                let title_st = text_style(mut v, p.text, 13.0)
-                let body_st = text_style(mut v, p.muted, 11.5)
-                let fix_st = text_style(mut v, p.primary, 11.5)
-                v.col_ix(i, ui.Box { h: .Hug, gap: 0.0, pad: ui.Insets.xy(8.0, 4.0), style: v.style(ui.Style { hover_bg: .Some(p.surface) }) }, |mut v| {
-                    v.row("head", ui.Box { gap: 8.0, h: .Hug, align: .Center }, |mut v| {
-                        v.text("dot", "●", sev_st)
-                        v.text("sev", "[${severity_label(f.severity.clone())}]", sev_st)
-                        v.text("title", f.title.clone(), title_st)
-                        if f.fixable { v.text("fixable", "· fixable", fix_st) }
-                        v.spacer("g", .Fill, .Fixed(1.0))
-                        if f.category.len() > 0u64 { v.text("cat", f.category.clone(), body_st) }
-                    })
-                    if f.detail.len() > 0u64 { v.text("detail", "  ${f.detail}", body_st) }
-                    if f.path.len() > 0u64 || f.host.len() > 0u64 {
-                        let target = if f.host.len() > 0u64 { "  ${f.host}  ·  ${f.path}" } else { "  ${f.path}" }
-                        v.text("target", target, body_st)
-                    }
-                    if f.fix.len() > 0u64 { v.text("fix", "  fix: ${f.fix}", fix_st) }
-                })
-            }
-        })
-    })
+fn bui_doctor(s: App, p: theme.BuiPalette) -> bloodui.Div {
+    let head = bloodui.div().flex().flex_row().items_center().gap(10.0).h(.Px(26.0))
+        .child(bui_txt("Doctor", p.primary, 16.0))
+        .child(bui_txt(if s.doctor.healthy { "healthy" } else { "issues found" }, if s.doctor.healthy { p.ok } else { p.warn }, 12.0))
+        .child(bui_grow())
+        .child(bui_quiet_btn("doc-refresh", "refresh", p))
+    if model.fixable_count(s.doctor.clone()) > 0u64 {
+        head = head.child(bui_primary_btn("doc-fix", "Apply fixes", p))
+    }
+    let counts = bloodui.div().flex().flex_row().items_center().gap(14.0)
+        .child(bui_txt("[ok] ${s.doctor.ok}", p.ok, 12.0))
+        .child(bui_txt("[info] ${s.doctor.info}", p.muted, 12.0))
+        .child(bui_txt("[warn] ${s.doctor.warn}", p.warn, 12.0))
+        .child(bui_txt("[fail] ${s.doctor.fail}", p.danger, 12.0))
+    let items = bloodui.div().flex().flex_col().w_full().gap(2.0)
+    if s.doctor.findings.len() == 0u64 {
+        items = items.child(bui_txt("  No findings.", p.muted, 12.5))
+    }
+    for i in 0..s.doctor.findings.len() {
+        let f = s.doctor.findings[i].clone()
+        let sev_col = bui_severity_color(f.severity.clone(), p)
+        let row = bloodui.div().flex().flex_row().items_center().gap(8.0)
+            .child(bui_txt("[${f.severity}]", sev_col, 12.0))
+            .child(bui_txt(f.title.clone(), p.text, 13.0))
+        if f.fixable { row = row.child(bui_txt("| fixable", p.primary, 11.5)) }
+        row = row.child(bui_grow())
+        if f.category.len() > 0u64 { row = row.child(bui_txt(f.category.clone(), p.muted, 11.5)) }
+        let col = bloodui.div().flex().flex_col().w_full().gap(0.0).px(8.0).py(4.0).child(row)
+        if f.detail.len() > 0u64 { col = col.child(bui_txt("  ${f.detail}", p.muted, 11.5)) }
+        if f.path.len() > 0u64 || f.host.len() > 0u64 {
+            let target = if f.host.len() > 0u64 { "  ${f.host}  |  ${f.path}" } else { "  ${f.path}" }
+            col = col.child(bui_txt(target, p.muted, 11.5))
+        }
+        if f.fix.len() > 0u64 { col = col.child(bui_txt("  fix: ${f.fix}", p.primary, 11.5)) }
+        items = items.child(col)
+    }
+    bloodui.div().flex().flex_col().h_full().w_full().gap(8.0).p(14.0)
+        .child(head)
+        .child(counts)
+        .child(bui_rule(p))
+        .child(bui_scroller("pane-doctor", items, s.scroll_doctor, p))
 }
 
-fn dialog_submit_label(ov: Overlay) -> str {
+fn bui_dialog_card(title: str, hint: str, p: theme.BuiPalette, w: f32, move body: bloodui.Div) -> bloodui.Div {
+    bloodui.div().flex().flex_col().w(.Px(w)).gap(8.0).p(18.0).bg(p.panel)
+        .border_1().border_color(p.primary)
+        .child(bui_txt(title, p.primary, 16.0))
+        .child(bui_txt(hint, p.muted, 12.0))
+        .child(move body)
+}
+
+fn bui_dialog_actions(p: theme.BuiPalette, label: str, danger: bool) -> bloodui.Div {
+    let row = bloodui.div().flex().flex_row().items_center().gap(6.0)
+    if danger {
+        row = row.child(bui_danger_btn("submit", label, p))
+    } else {
+        row = row.child(bui_primary_btn("submit", label, p))
+    }
+    row.child(bui_quiet_btn("cancel", "Cancel", p))
+}
+
+fn bui_dialog_submit_label(ov: Overlay) -> str {
     if ov is .AddHost { return "Add host".clone() }
     if ov is .EditHost { return "Save".clone() }
     if ov is .GenerateKey { return "Generate".clone() }
@@ -426,214 +372,218 @@ fn dialog_submit_label(ov: Overlay) -> str {
     "OK".clone()
 }
 
-fn is_danger_dialog(ov: Overlay) -> bool {
+fn bui_is_danger_dialog(ov: Overlay) -> bool {
     ov is .ConfirmDeleteHost || ov is .ConfirmDeleteKey || ov is .ConfirmRemoveTunnel
 }
 
-fn draw_overlay(s: App, mut v: ui.View<Msg>, p: theme.Palette) {
-    let scrim = v.style(ui.Style { bg: .Some(p.scrim) })
-    let card = v.style(ui.Style { bg: .Some(p.panel), border_w: 1.0, border: .Some(p.primary), pad: ui.Insets.all(18.0), fade_enter: true })
-    let title_st = text_style(mut v, p.primary, 16.0)
-    let hint_st = text_style(mut v, p.muted, 12.0)
-    let label_st = text_style(mut v, p.muted, 11.5)
-    let mono_st = text_style(mut v, p.text, 12.0)
+fn bui_overlay(s: App, p: theme.BuiPalette) -> bloodui.Div {
     let ov = s.overlay
-    v.col("overlay", ui.Box { h: .Fill, w: .Fill, align: .Center, justify: .Center, pad: ui.Insets.all(28.0), style: scrim }, |mut v| {
-        if ov is .AddHost || ov is .EditHost {
-            let editing = ov is .EditHost
-            v.col("host-card", ui.Box { w: .Fixed(460.0), style: card, gap: 8.0 }, |mut v| {
-                v.text("title", if editing { "edit host — ${s.sel}" } else { "add host" }, title_st)
-                v.text("hint", if editing { "changes are applied as a patch to the SSH config" } else { "adds a host to the Bast-managed SSH config" }, hint_st)
-                form_field(mut v, p, "f1", "label", s.d1.clone(), |move x| .D1(x))
-                form_field(mut v, p, "f2", "hostname", s.d2.clone(), |move x| .D2(x))
-                v.row("row-up", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
-                    v.col("c-user", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        form_field(mut v, p, "f3", "user", s.d3.clone(), |move x| .D3(x))
-                    })
-                    v.col("c-port", ui.Box { w: .Fixed(120.0), h: .Hug }, |mut v| {
-                        form_field(mut v, p, "f4", "port", s.d4.clone(), |move x| .D4(x))
-                    })
-                })
-                v.row("row-gt", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
-                    v.col("c-group", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        form_field(mut v, p, "f5", "group", s.d5.clone(), |move x| .D5(x))
-                    })
-                    v.col("c-tags", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        form_field(mut v, p, "f6", "tags (comma separated)", s.d6.clone(), |move x| .D6(x))
-                    })
-                })
-                form_field(mut v, p, "f7", "notes", s.d7.clone(), |move x| .D7(x))
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
-                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
-                })
-            })
-        } else if ov is .GenerateKey {
-            v.col("key-card", ui.Box { w: .Fixed(420.0), style: card, gap: 8.0 }, |mut v| {
-                v.text("title", "generate ssh key", title_st)
-                v.text("hint", "creates an OpenSSH keypair in Bast's managed keys directory", hint_st)
-                form_field(mut v, p, "f1", "key name", s.d1.clone(), |move x| .D1(x))
-                v.row("algo-row", ui.Box { gap: 8.0, h: .Hug, align: .Center }, |mut v| {
-                    v.text("algo-lbl", "algorithm", label_st)
-                    v.text("algo-val", "ed25519", text_style(mut v, p.primary, 12.5))
-                })
-                v.toggle_on("nopass", "No passphrase", s.k_no_pass, |b| .GenNoPassphrase(b))
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
-                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
-                })
-            })
-        } else if ov is .ImportKey {
-            v.col("imp-card", ui.Box { w: .Fixed(440.0), style: card, gap: 8.0 }, |mut v| {
-                v.text("title", "import ssh key", title_st)
-                v.text("hint", "import an existing private key from a file path", hint_st)
-                form_field(mut v, p, "f1", "name (optional)", s.d1.clone(), |move x| .D1(x))
-                form_field(mut v, p, "f2", "private key path", s.d2.clone(), |move x| .D2(x))
-                form_field(mut v, p, "f3", "comment (optional)", s.d3.clone(), |move x| .D3(x))
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
-                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
-                })
-            })
-        } else if ov is .KeyComment {
-            v.col("com-card", ui.Box { w: .Fixed(420.0), style: card, gap: 8.0 }, |mut v| {
-                v.text("title", "key comment — ${s.sel_key}", title_st)
-                v.text("hint", "an empty comment clears the comment on the public key", hint_st)
-                form_field(mut v, p, "f1", "comment", s.d1.clone(), |move x| .D1(x))
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
-                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
-                })
-            })
-        } else if ov is .KeyInstall {
-            v.col("ins-card", ui.Box { w: .Fixed(420.0), style: card, gap: 8.0 }, |mut v| {
-                v.text("title", "install key — ${s.sel_key}", title_st)
-                v.text("hint", "pushes the public key to the host's ~/.ssh/authorized_keys", hint_st)
-                form_field(mut v, p, "f1", "host alias", s.d1.clone(), |move x| .D1(x))
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
-                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
-                })
-            })
-        } else if ov is .KeyExport {
-            v.col("exp-card", ui.Box { w: .Fixed(420.0), style: card, gap: 8.0 }, |mut v| {
-                v.text("title", "export key — ${s.sel_key}", title_st)
-                v.text("hint", "copies the public and private key files to a directory", hint_st)
-                form_field(mut v, p, "f1", "directory", s.d1.clone(), |move x| .D1(x))
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
-                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
-                })
-            })
-        } else if ov is .AddTunnel {
-            v.col("tun-card", ui.Box { w: .Fixed(460.0), style: card, gap: 8.0 }, |mut v| {
-                v.text("title", "add tunnel", title_st)
-                v.text("hint", "named local/remote/socks forward through a host", hint_st)
-                form_field(mut v, p, "f1", "name", s.d1.clone(), |move x| .D1(x))
-                v.row("tun-r1", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
-                    v.col("c-host", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        form_field(mut v, p, "f2", "host alias", s.d2.clone(), |move x| .D2(x))
-                    })
-                    v.col("c-mode", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        form_field(mut v, p, "f3", "mode (local/remote/socks)", s.d3.clone(), |move x| .D3(x))
-                    })
-                })
-                v.row("tun-r2", ui.Box { gap: 8.0, h: .Hug }, |mut v| {
-                    v.col("c-local", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        form_field(mut v, p, "f4", "local", s.d4.clone(), |move x| .D4(x))
-                    })
-                    v.col("c-remote", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        form_field(mut v, p, "f5", "remote", s.d5.clone(), |move x| .D5(x))
-                    })
-                })
-                form_field(mut v, p, "f6", "group (optional)", s.d6.clone(), |move x| .D6(x))
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    primary_button(mut v, "submit", dialog_submit_label(ov), p, .SubmitDialog)
-                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
-                })
-            })
-        } else if ov is .ConfirmDeleteHost {
-            v.col("del-card", ui.Box { w: .Fixed(400.0), style: card, gap: 8.0 }, |mut v| {
-                v.text("title", "delete host?", title_st)
-                v.text("hint", "delete \"${s.sel}\" from Bast? this may modify your SSH config.", hint_st)
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    danger_button(mut v, "submit", "Delete", p, .SubmitDialog)
-                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
-                })
-            })
-        } else if ov is .ConfirmDeleteKey {
-            v.col("delk-card", ui.Box { w: .Fixed(400.0), style: card, gap: 8.0 }, |mut v| {
-                v.text("title", "delete key?", title_st)
-                v.text("hint", "delete \"${s.sel_key}\" from Bast-managed storage?", hint_st)
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    danger_button(mut v, "submit", "Delete", p, .SubmitDialog)
-                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
-                })
-            })
-        } else if ov is .ConfirmRemoveTunnel {
-            v.col("delt-card", ui.Box { w: .Fixed(400.0), style: card, gap: 8.0 }, |mut v| {
-                v.text("title", "remove tunnel?", title_st)
-                v.text("hint", "remove \"${s.d1}\" from your tunnel configuration?", hint_st)
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    danger_button(mut v, "submit", "Remove", p, .SubmitDialog)
-                    quiet_button(mut v, "cancel", "Cancel", p, .CloseOverlay)
-                })
-            })
-        } else if ov is .Session {
-            v.col("sess-card", ui.Box { w: .Fixed(620.0), style: card, gap: 8.0 }, |mut v| {
-                v.text("title", "ssh — ${s.sel}", title_st)
-                v.text("hint", "native SSH-2 session · ed25519 authentication · one command at a time", hint_st)
-                v.row("sess-row", ui.Box { gap: 8.0, h: .Hug, align: .Center }, |mut v| {
-                    v.col("sess-input-wrap", ui.Box { w: .Fill, h: .Hug }, |mut v| {
-                        v.field("sess-input", "command", s.sess_input.clone(), field_spec(mut v, p, p.bg, s.sess_input.clone()), |move x| .SessionInput(x))
-                        v.on_key(ui.KeyIn.Enter, ui.Mods {}, .SessionRun)
-                    })
-                    primary_button(mut v, "sess-run", "Run", p, .SessionRun)
-                })
-                let out_spec = ui.FieldSpec { style: field_look(mut v, p, p.bg, s.sess_output.len() == 0u64), font: .Some(mono(12.0)) }
-                v.col("sess-out-wrap", ui.Box { h: .Fixed(220.0), w: .Fill }, |mut v| {
-                    v.field("sess-out", "output (selectable)", s.sess_output.clone(), out_spec, |move x| .SessionOutput(x))
-                })
-                v.row("sess-actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    quiet_button(mut v, "sess-close", "Close", p, .CloseOverlay)
-                })
-            })
-        } else if ov is .ShowPublicKey {
-            v.col("pub-card", ui.Box { w: .Fixed(560.0), style: card, gap: 8.0 }, |mut v| {
-                v.text("title", "public key — ${s.sel_key}", title_st)
-                let pub_spec = ui.FieldSpec { style: field_look(mut v, p, p.bg, s.pubkey.len() == 0u64), font: .Some(mono(12.0)) }
-                v.row("pub-row", ui.Box { h: .Fixed(140.0), w: .Fill, align: .Start }, |mut v| {
-                    v.field("key", "public key (selectable)", s.pubkey.clone(), pub_spec, |move x| .PubKeyInput(x))
-                })
-                v.row("actions", ui.Box { gap: 6.0, h: .Hug, align: .Center }, |mut v| {
-                    quiet_button(mut v, "close", "Close", p, .CloseOverlay)
-                })
-            })
-        }
-    })
+    let body = bloodui.div().flex().flex_col().w_full().gap(8.0)
+    let title = "".clone()
+    let hint = "".clone()
+    let width: f32 = 460.0
+    if ov is .AddHost || ov is .EditHost {
+        let editing = ov is .EditHost
+        title = if editing { "edit host - ${s.sel}" } else { "add host".clone() }
+        hint = if editing { "changes are applied as a patch to the SSH config" } else { "adds a host to the Bast-managed SSH config" }
+        body = body
+            .child(bui_field(s, "f1", "label", s.d1.clone(), p, 32.0))
+            .child(bui_field(s, "f2", "hostname", s.d2.clone(), p, 32.0))
+            .child(bloodui.div().flex().flex_row().w_full().gap(8.0)
+                .child(bloodui.div().flex_1().child(bui_field(s, "f3", "user", s.d3.clone(), p, 32.0)))
+                .child(bloodui.div().w(.Px(120.0)).child(bui_field(s, "f4", "port", s.d4.clone(), p, 32.0))))
+            .child(bloodui.div().flex().flex_row().w_full().gap(8.0)
+                .child(bloodui.div().flex_1().child(bui_field(s, "f5", "group", s.d5.clone(), p, 32.0)))
+                .child(bloodui.div().flex_1().child(bui_field(s, "f6", "tags (comma separated)", s.d6.clone(), p, 32.0))))
+            .child(bui_field(s, "f7", "notes", s.d7.clone(), p, 32.0))
+            .child(bui_dialog_actions(p, bui_dialog_submit_label(ov), false))
+    } else if ov is .GenerateKey {
+        title = "generate ssh key".clone()
+        hint = "creates an OpenSSH keypair in Bast's managed keys directory".clone()
+        width = 420.0
+        body = body
+            .child(bui_field(s, "f1", "key name", s.d1.clone(), p, 32.0))
+            .child(bloodui.div().flex().flex_row().items_center().gap(8.0)
+                .child(bui_txt("algorithm", p.muted, 11.5))
+                .child(bui_txt("ed25519", p.primary, 12.5)))
+            .child(bui_quiet_btn("nopass", if s.k_no_pass { "No passphrase: on" } else { "No passphrase: off" }, p))
+            .child(bui_dialog_actions(p, bui_dialog_submit_label(ov), false))
+    } else if ov is .ImportKey {
+        title = "import ssh key".clone()
+        hint = "import an existing private key from a file path".clone()
+        width = 440.0
+        body = body
+            .child(bui_field(s, "f1", "name (optional)", s.d1.clone(), p, 32.0))
+            .child(bui_field(s, "f2", "private key path", s.d2.clone(), p, 32.0))
+            .child(bui_field(s, "f3", "comment (optional)", s.d3.clone(), p, 32.0))
+            .child(bui_dialog_actions(p, bui_dialog_submit_label(ov), false))
+    } else if ov is .KeyComment {
+        title = "key comment - ${s.sel_key}".clone()
+        hint = "an empty comment clears the comment on the public key".clone()
+        width = 420.0
+        body = body
+            .child(bui_field(s, "f1", "comment", s.d1.clone(), p, 32.0))
+            .child(bui_dialog_actions(p, bui_dialog_submit_label(ov), false))
+    } else if ov is .KeyInstall {
+        title = "install key - ${s.sel_key}".clone()
+        hint = "pushes the public key to the host's ~/.ssh/authorized_keys".clone()
+        width = 420.0
+        body = body
+            .child(bui_field(s, "f1", "host alias", s.d1.clone(), p, 32.0))
+            .child(bui_dialog_actions(p, bui_dialog_submit_label(ov), false))
+    } else if ov is .KeyExport {
+        title = "export key - ${s.sel_key}".clone()
+        hint = "copies the public and private key files to a directory".clone()
+        width = 420.0
+        body = body
+            .child(bui_field(s, "f1", "directory", s.d1.clone(), p, 32.0))
+            .child(bui_dialog_actions(p, bui_dialog_submit_label(ov), false))
+    } else if ov is .AddTunnel {
+        title = "add tunnel".clone()
+        hint = "named local/remote/socks forward through a host".clone()
+        width = 460.0
+        body = body
+            .child(bui_field(s, "f1", "name", s.d1.clone(), p, 32.0))
+            .child(bloodui.div().flex().flex_row().w_full().gap(8.0)
+                .child(bloodui.div().flex_1().child(bui_field(s, "f2", "host alias", s.d2.clone(), p, 32.0)))
+                .child(bloodui.div().flex_1().child(bui_field(s, "f3", "mode (local/remote/socks)", s.d3.clone(), p, 32.0))))
+            .child(bloodui.div().flex().flex_row().w_full().gap(8.0)
+                .child(bloodui.div().flex_1().child(bui_field(s, "f4", "local", s.d4.clone(), p, 32.0)))
+                .child(bloodui.div().flex_1().child(bui_field(s, "f5", "remote", s.d5.clone(), p, 32.0))))
+            .child(bui_field(s, "f6", "group (optional)", s.d6.clone(), p, 32.0))
+            .child(bui_dialog_actions(p, bui_dialog_submit_label(ov), false))
+    } else if ov is .ConfirmDeleteHost {
+        title = "delete host - ${s.sel}".clone()
+        hint = "removes the host from Bast's managed SSH config".clone()
+        width = 420.0
+        body = body.child(bui_dialog_actions(p, bui_dialog_submit_label(ov), true))
+    } else if ov is .ConfirmDeleteKey {
+        title = "delete key - ${s.sel_key}".clone()
+        hint = "removes the keypair from Bast's managed keys directory".clone()
+        width = 420.0
+        body = body.child(bui_dialog_actions(p, bui_dialog_submit_label(ov), true))
+    } else if ov is .ConfirmRemoveTunnel {
+        title = "remove tunnel - ${s.d1}".clone()
+        hint = "removes the saved tunnel configuration".clone()
+        width = 420.0
+        body = body.child(bui_dialog_actions(p, bui_dialog_submit_label(ov), true))
+    } else if ov is .Session {
+        title = "ssh - ${s.sel}".clone()
+        hint = "native SSH-2 session | ed25519 authentication | one command at a time".clone()
+        width = 620.0
+        body = body
+            .child(bloodui.div().flex().flex_row().items_center().w_full().gap(8.0)
+                .child(bloodui.div().flex_1().child(bui_field(s, "sess-input", "command", s.sess_input.clone(), p, 32.0)))
+                .child(bui_primary_btn("sess-run", "Run", p)))
+            .child(bloodui.div().flex().flex_col().w_full().h(.Px(220.0)).px(8.0).py(5.0).bg(p.bg)
+                .border_1().border_color(p.border).overflow_hidden()
+                .child(bui_txt(if s.sess_output.len() > 0u64 { s.sess_output.clone() } else { "output (selectable)".clone() },
+                    if s.sess_output.len() > 0u64 { if s.sess_ok { p.text } else { p.danger } } else { p.muted }, 12.0)))
+            .child(bloodui.div().flex().flex_row().items_center().gap(6.0)
+                .child(bui_quiet_btn("copy-sess", "Copy output", p))
+                .child(bui_quiet_btn("close", "Close", p)))
+    } else if ov is .ShowPublicKey {
+        title = "public key - ${s.sel_key}".clone()
+        hint = "copy the public key into authorized_keys or a host".clone()
+        width = 560.0
+        body = body
+            .child(bloodui.div().flex().flex_col().w_full().h(.Px(140.0)).px(8.0).py(5.0).bg(p.bg)
+                .border_1().border_color(p.border).overflow_hidden()
+                .child(bui_txt(if s.pubkey.len() > 0u64 { s.pubkey.clone() } else { "public key".clone() },
+                    if s.pubkey.len() > 0u64 { p.text } else { p.muted }, 12.0)))
+            .child(bloodui.div().flex().flex_row().items_center().gap(6.0)
+                .child(bui_quiet_btn("copy-pub", "Copy", p))
+                .child(bui_quiet_btn("close", "Close", p)))
+    }
+    bloodui.div().absolute().top(.Px(0.0)).left(.Px(0.0)).w_full().h_full()
+        .flex().flex_row().items_center().justify_center().bg(p.scrim)
+        .child(bui_dialog_card(title, hint, p, width, body))
 }
 
-pub fn root_draw(s: App, mut v: ui.View<Msg>) {
-    let p = theme.dark()
-    let bg = v.style(ui.Style { bg: .Some(p.bg), color: .Some(p.text) })
-    v.col("root", ui.Box { h: .Fill, w: .Fill, style: bg }, |mut v| {
-        v.key(ui.KeyIn.Char { ch: 114u32 }, ui.Mods { cmd: true }, .Refresh)
-        v.key(ui.KeyIn.Escape, ui.Mods {}, .CloseOverlay)
-        draw_header(s, mut v, p)
-        v.stack("main", ui.Box { h: .Fill, w: .Fill }, |mut v| {
-            if s.tab is .Hosts {
-                draw_hosts(s, mut v, p)
-            } else if s.tab is .Keys {
-                draw_keys(s, mut v, p)
-            } else if s.tab is .Tunnels {
-                draw_tunnels(s, mut v, p)
-            } else {
-                draw_doctor(s, mut v, p)
-            }
-            if s.overlay != .None {
-                draw_overlay(s, mut v, p)
-            }
-        })
-        draw_footer(s, mut v, p)
-    })
+pub fn root_view(s: App) -> bloodui.Div {
+    let p = theme.bui_dark()
+    let main: bloodui.Div = if s.tab is .Hosts {
+        bui_hosts(s, p)
+    } else if s.tab is .Keys {
+        bui_keys(s, p)
+    } else if s.tab is .Tunnels {
+        bui_tunnels(s, p)
+    } else {
+        bui_doctor(s, p)
+    }
+    let content = bloodui.div().flex().flex_row().flex_1().w_full().relative().overflow_hidden().child(main)
+    let with_overlay = if s.overlay != .None { content.child(bui_overlay(s, p)) } else { content }
+    bloodui.div().flex().flex_col().size_full().bg(p.bg).text_color(p.text)
+        .child(bui_header(s, p))
+        .child(with_overlay)
+        .child(bui_footer(s, p))
+}
+
+/// Element ids of editable fields; clicking one focuses it for keyboard input.
+pub fn is_field_id(id: str) -> bool {
+    id == "host-search" || id == "sess-input" || id == "f1" || id == "f2" || id == "f3" || id == "f4" || id == "f5" || id == "f6" || id == "f7"
+}
+
+/// Maps a clicked BloodUI element id back to the app message it triggers.
+pub fn msg_for_element(id: str) -> Option<Msg> {
+    if id == "tab-hosts" { return .Some(.SetTab(.Hosts)) }
+    if id == "tab-keys" { return .Some(.SetTab(.Keys)) }
+    if id == "tab-tunnels" { return .Some(.SetTab(.Tunnels)) }
+    if id == "tab-doctor" { return .Some(.SetTab(.Doctor)) }
+    if id == "refresh-top" || id == "doc-refresh" { return .Some(.Refresh) }
+    if id == "sort-btn" { return .Some(.CycleSort) }
+    if id == "hidden-btn" { return .Some(.ToggleShowHidden) }
+    if id == "add-host" { return .Some(.OpenAddHost) }
+    if id == "connect-btn" { return .Some(.Connect) }
+    if id == "edit-btn" { return .Some(.OpenEditHost) }
+    if id == "fav-btn" { return .Some(.ToggleFavorite) }
+    if id == "delete-btn" { return .Some(.OpenDeleteHost) }
+    if id == "hide-btn" { return .Some(.ToggleHidden) }
+    if id == "promote-btn" { return .Some(.PromoteHost) }
+    if id == "forget-btn" { return .Some(.RemoveKnownHost) }
+    if id == "gen-key" { return .Some(.OpenGenerateKey) }
+    if id == "imp-key" { return .Some(.OpenImportKey) }
+    if id == "pub-btn" { return .Some(.ShowPublicKey) }
+    if id == "comment-btn" { return .Some(.OpenKeyComment) }
+    if id == "install-btn" { return .Some(.OpenKeyInstall) }
+    if id == "export-btn" { return .Some(.OpenKeyExport) }
+    if id == "promote-key" { return .Some(.OpenKeyPromote) }
+    if id == "del-key" { return .Some(.OpenDeleteKey) }
+    if id == "add-tunnel" { return .Some(.OpenAddTunnel) }
+    if id == "doc-fix" { return .Some(.RunDoctorFix) }
+    if id == "submit" { return .Some(.SubmitDialog) }
+    if id == "cancel" || id == "close" { return .Some(.CloseOverlay) }
+    if id == "sess-run" { return .Some(.SessionRun) }
+    if id.starts_with("host:") {
+        return .Some(.SelectHost(id[5..id.len()].clone()))
+    }
+    if id.starts_with("key:") {
+        return .Some(.SelectKey(id[4..id.len()].clone()))
+    }
+    if id.starts_with("tunnel:") {
+        return .Some(.SelectTunnel(id[7..id.len()].clone()))
+    }
+    if id.starts_with("tunnel-open:") {
+        return .Some(.TunnelOpen(id[12..id.len()].clone()))
+    }
+    if id.starts_with("tunnel-close:") {
+        return .Some(.TunnelClose(id[13..id.len()].clone()))
+    }
+    if id.starts_with("tunnel-rm:") {
+        return .Some(.TunnelRemove(id[10..id.len()].clone()))
+    }
+    .None
+}
+
+/// Wheel scrolling: adjust the scroll offset of the list under the pointer.
+pub fn scroll_pane(mut s: App, pane: str, dy: f32) {
+    if pane == "pane-hosts" {
+        s.scroll_hosts = std.num.max(0.0, s.scroll_hosts + dy)
+    } else if pane == "pane-keys" {
+        s.scroll_keys = std.num.max(0.0, s.scroll_keys + dy)
+    } else if pane == "pane-tunnels" {
+        s.scroll_tunnels = std.num.max(0.0, s.scroll_tunnels + dy)
+    } else if pane == "pane-doctor" {
+        s.scroll_doctor = std.num.max(0.0, s.scroll_doctor + dy)
+    }
 }

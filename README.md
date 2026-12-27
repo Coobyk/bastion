@@ -3,7 +3,9 @@
 # Bastion
 
 A desktop and Android GUI for managing SSH hosts and keys, written in
-[Blood](https://blood-lang.org).
+[Blood](https://blood-lang.org). The desktop interface is a native BloodUI
+component tree (no web view); Android renders the same screens through
+`pkg/ui`'s native Android surface.
 
 Bastion carries its own built-in Blood backend: it parses and edits OpenSSH
 config (`~/.ssh/config` + `~/.ssh/bast/config`), keeps host metadata in
@@ -88,12 +90,14 @@ for older launchers.
 
 ## Layout
 
-- `src/main.blood` — window bootstrap (`ui.app.Runner`)
-- `src/state.blood` — app state, messages, update logic
-- `src/view.blood` — the whole UI (hosts, keys, doctor, modals)
-- `src/bast.blood` — the `bast` CLI wrapper
+- `src/main.blood` — native window loop (BloodUI `NativeWindow` + input dispatch)
+- `src/state.blood` — app state, messages, update logic, focus/input helpers
+- `src/view.blood` — the whole desktop UI as a [BloodUI](https://github.com/Mail-0/BloodUI) `Div` tree
+- `src/view_ui.blood` — retained `pkg/ui` view used by the Android member
+- `src/local.blood` — built-in backend (SSH config, keys, tunnels, doctor)
+- `src/ssh.blood`, `src/keys.blood` — native SSH-2 client and ed25519 keys
 - `src/model.blood` — JSON parsing for hosts, keys, and doctor output
-- `src/theme.blood` — palette (bast.sh midnight + lavender)
-- `src/model_tests.blood`, `src/ui_tests.blood` — parser and headless render tests
+- `src/theme.blood` — palettes (bast.sh midnight + lavender)
+- `src/model_tests.blood`, `src/ui_tests.blood`, `src/e2e_tests.blood` — parser, render, and end-to-end tests
 
 Created in [T3 Code](https://t3.codes).

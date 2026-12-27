@@ -1,10 +1,10 @@
 Package {
     name: "bastion"
-    version: "0.3.5"
+    version: "0.4.0"
     entry: "bastion.main"
     deps: [
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
-        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "bloodui", source: .Git { url: "https://github.com/Mail-0/BloodUI.git", rev: "150b63f09a00503fe28c4d69764e4e62eab9f5c6" }, caps: [.Fs], allow_ffi: true }
     ]
     ffi: Ffi {
         windows: Link { ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }

@@ -100,7 +100,7 @@ fi
   --min-sdk-version 28 \
   --target-sdk-version 35 \
   --version-code 1 \
-  --version-name 0.3.5
+  --version-name 0.4.0
 
 ( cd "$WORK/stage" && zip -q -0 -r "$WORK/unsigned.apk" lib )
 

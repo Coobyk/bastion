@@ -6,20 +6,174 @@ pub fn main() -> u8 {
     }
 }
 
-fn run_app(move state: App) -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Random, ui.WindowHost } {
-    let r = ui.app.Runner.open<ui.app.Main, Msg>()
-    defer r.close()
-    let s = move state
-    let turns = 0u64
-    while r.next(mut s,
-        |_s, mut sh| {
-            sh.window(ui.app.MAIN, "Bastion", 1180.0, 760.0)
-            sh.at("boot", 0u64, .Boot)
-        },
-        |_w, st, mut v| { root_draw(st, mut v) },
-        |mut st, move m, mut c| { handle(mut st, move m, mut c) }
-    ) {
-        turns += 1u64
+fn dispatch(mut s: App, move m: Msg) needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let cmds = ui.Cmds.new<Msg>()
+    let prev = s.overlay
+    handle(mut s, move m, mut cmds)
+    if s.overlay != prev {
+        focus_default(mut s)
     }
-    if turns == 0u64 { 2u8 } else { 0u8 }
+}
+
+pub fn click_element(mut s: App, id: str) needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Random } {
+    if id == "nopass" {
+        s.k_no_pass = !s.k_no_pass
+        return
+    }
+    if is_field_id(id) {
+        s.focus = id.clone()
+        return
+    }
+    s.focus = ""
+    if msg_for_element(id) is .Some(m) {
+        dispatch(mut s, move m)
+    }
+}
+
+/// Translates one pressed key into app state changes (text editing, submit, shortcuts).
+pub fn press_key(mut s: App, ks: bloodui.Keystroke) -> bool needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Random } {
+    let key = ks.key.clone()
+    let mods = ks.modifiers
+    let ctrl = mods.control || mods.platform
+    if ctrl {
+        if key == "r" {
+            dispatch(mut s, .Refresh)
+            return true
+        }
+        if key == "1" {
+            dispatch(mut s, .SetTab(.Hosts))
+            return true
+        }
+        if key == "2" {
+            dispatch(mut s, .SetTab(.Keys))
+            return true
+        }
+        if key == "3" {
+            dispatch(mut s, .SetTab(.Tunnels))
+            return true
+        }
+        if key == "4" {
+            dispatch(mut s, .SetTab(.Doctor))
+            return true
+        }
+        return false
+    }
+    if mods.alt { return false }
+    if key == "escape" {
+        if s.overlay != .None {
+            dispatch(mut s, .CloseOverlay)
+            s.focus = ""
+        } else if s.focus.len() > 0u64 {
+            s.focus = ""
+        }
+        return true
+    }
+    if key == "tab" {
+        if s.overlay != .None && overlay_field_ids(s).len() > 0u64 {
+            cycle_focus(mut s)
+            return true
+        }
+        return false
+    }
+    if s.focus.len() == 0u64 { return false }
+    if key == "enter" {
+        let ov = s.overlay
+        if ov is .None {
+            s.focus = ""
+        } else if ov is .Session {
+            dispatch(mut s, .SessionRun)
+        } else {
+            dispatch(mut s, .SubmitDialog)
+        }
+        return true
+    }
+    if key == "backspace" || key == "delete" {
+        return focused_backspace(mut s)
+    }
+    if key == "space" || key == "spacebar" {
+        return focused_input(mut s, " ")
+    }
+    if ks.key_char is .Some(ch) {
+        if ch.len() > 0u64 {
+            return focused_input(mut s, ch.clone())
+        }
+    }
+    false
+}
+
+fn handle_element_click(mut s: App, id: str) needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Random } {
+    click_element(mut s, id)
+}
+
+fn run_app(move state: App) -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Random, ui.WindowHost } {
+    let opened = try {
+        bloodui.NativeWindow.open(bloodui.WindowId { value: 1u64 }, bloodui.WindowOptions {
+            bounds: .Windowed { bounds: bloodui.Bounds.new(bloodui.point(bloodui.px(0.0), bloodui.px(0.0)), bloodui.size(bloodui.px(1180.0), bloodui.px(760.0))) }
+            title: "Bastion".clone()
+        })?
+    } catch { _ => return 2u8 }
+    let native = opened
+    let _ = native.window.load_embedded_font() ?? 0u64
+    let _ = native.window.load_system_fonts()
+    let bapp = bloodui.App.new()
+    let s = move state
+    dispatch(mut s, .Boot)
+    let running = true
+    let dirty = true
+    let frames = 0u64
+    while running {
+        if dirty {
+            let view = root_view(s)
+            let painted = try {
+                let frame = native.window.render(view)?
+                let scale = native.window.scale_factor()
+                let nframe = bloodui.compile_frame(frame.batches, scale)
+                let _ = native.present(nframe)
+                true
+            } catch { _ => false }
+            if painted {
+                frames += 1u64
+                dirty = false
+            }
+        }
+        let events = native.poll_events(16u64)
+        for ev in events {
+            match move ev {
+                .Close => { running = false }
+                .Resize(_) => { dirty = true }
+                .Mouse(m) => {
+                    if m is .Down(d) {
+                        if d.button == .Left {
+                            let res = native.window.dispatch_mouse(.Down(d), mut bapp)
+                            if res.element is .Some(el) {
+                                if el.value == "copy-pub" {
+                                    let _ = native.write_clipboard(s.pubkey.clone())
+                                } else if el.value == "copy-sess" {
+                                    let _ = native.write_clipboard(s.sess_output.clone())
+                                } else {
+                                    handle_element_click(mut s, el.value.clone())
+                                }
+                                dirty = true
+                            }
+                        }
+                    } else if m is .Scroll(sc) {
+                        let res = native.window.dispatch_mouse(.Scroll(sc), mut bapp)
+                        if res.element is .Some(el) {
+                            scroll_pane(mut s, el.value.clone(), sc.delta.y.value)
+                            dirty = true
+                        }
+                    }
+                }
+                .KeyDown(kd) => {
+                    if press_key(mut s, kd.keystroke.clone()) {
+                        dirty = true
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    bapp.close()
+    let _ = native.close()
+    if frames == 0u64 { 2u8 } else { 0u8 }
 }
