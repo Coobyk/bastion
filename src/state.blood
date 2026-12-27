@@ -529,14 +529,15 @@ pub fn handle(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
             if ov is .AddHost {
                 let label = s.d1.trim().clone()
                 let hostname = s.d2.trim().clone()
-                if label.len() == 0u64 || hostname.len() == 0u64 {
-                    set_error(mut s, "Label and hostname are required")
+                if hostname.len() == 0u64 {
+                    set_error(mut s, "Hostname is required")
                 } else {
-                    let r = local.host_add(c, label.clone(), hostname.clone(), s.d3.trim().clone(), s.d4.trim().clone(), s.d5.trim().clone(), s.d6.trim().clone(), s.d7.trim().clone())
+                    let name = if label.len() > 0u64 { label.clone() } else { hostname.clone() }
+                    let r = local.host_add(c, name.clone(), hostname.clone(), s.d3.trim().clone(), s.d4.trim().clone(), s.d5.trim().clone(), s.d6.trim().clone(), s.d7.trim().clone())
                     s.overlay = .None
                     refresh_hosts(mut s)
                     if r.ok {
-                        let alias = alias_for_label(s, label.clone())
+                        let alias = alias_for_label(s, name.clone())
                         if alias.len() > 0u64 { s.sel = alias }
                     }
                     apply_result(mut s, r)

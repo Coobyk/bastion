@@ -109,6 +109,16 @@ test "built-in backend full flow" {
         send(mut app, .SubmitDialog)
         assert !has_hostname(app, "ops.example.com")
 
+        // Label is optional: a blank label falls back to the hostname.
+        send(mut app, .OpenAddHost)
+        send(mut app, .D2("nolabel.example.com"))
+        send(mut app, .SubmitDialog)
+        assert has_hostname(app, "nolabel.example.com")
+        send(mut app, .SelectHost(host_alias(app, "nolabel.example.com")))
+        send(mut app, .OpenDeleteHost)
+        send(mut app, .SubmitDialog)
+        assert !has_hostname(app, "nolabel.example.com")
+
         // Keys (requires OpenSSH ssh-keygen).
         send(mut app, .SetTab(.Keys))
         smoke_draw(app)
